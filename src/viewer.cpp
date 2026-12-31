@@ -1,6 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "image.hpp"
-#include "samples.hpp"
 #include <gtk/gtk.h>
 #include <infiltratr/file_requester_gtk3.hpp>
 #include <filesystem>
@@ -91,12 +90,6 @@ static void choose_file(GtkButton *, Viewer *viewer)
     }
 }
 
-static void sample_clicked(GtkButton *button, Viewer *viewer)
-{
-    auto *sample = static_cast<const Sample *>(g_object_get_data(G_OBJECT(button), "sample"));
-    viewer->show(sample->data);
-}
-
 static gboolean draw(GtkWidget *area, cairo_t *cr, Viewer *viewer)
 {
     auto &image = viewer->image;
@@ -152,16 +145,6 @@ int main(int argc, char **argv)
     auto *bar = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 10);
     gtk_container_set_border_width(GTK_CONTAINER(bar), 10);
     gtk_box_pack_end(GTK_BOX(layout), bar, FALSE, FALSE, 0);
-    gtk_box_pack_start(GTK_BOX(bar), gtk_label_new("Samples"), FALSE, FALSE, 0);
-    auto *buttons = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 0);
-    gtk_style_context_add_class(gtk_widget_get_style_context(buttons), "linked");
-    gtk_box_pack_start(GTK_BOX(bar), buttons, FALSE, FALSE, 0);
-    for (const auto &sample : samples) {
-        auto *button = gtk_button_new_with_mnemonic((std::string("_") + sample.label).c_str());
-        g_object_set_data(G_OBJECT(button), "sample", const_cast<Sample *>(&sample));
-        g_signal_connect(button, "clicked", G_CALLBACK(sample_clicked), &v);
-        gtk_box_pack_start(GTK_BOX(buttons), button, FALSE, FALSE, 0);
-    }
     gtk_label_set_ellipsize(GTK_LABEL(v.details), PANGO_ELLIPSIZE_MIDDLE);
     gtk_label_set_selectable(GTK_LABEL(v.details), TRUE);
     gtk_box_pack_end(GTK_BOX(bar), v.details, FALSE, FALSE, 0);
@@ -169,6 +152,9 @@ int main(int argc, char **argv)
     gtk_widget_show_all(v.header);
     gtk_widget_show_all(v.window);
     if (argc > 1) v.open(argv[1]);
-    else v.show(samples[0].data);
+    else {
+        gtk_label_set_text(GTK_LABEL(v.message), "Choose Open or press Ctrl+O to view a picture.");
+        gtk_stack_set_visible_child(GTK_STACK(v.stack), v.message);
+    }
     gtk_main();
 }

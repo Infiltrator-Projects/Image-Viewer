@@ -44,28 +44,19 @@ def expect(process, left, right):
     raise RuntimeError(f"expected grey levels {left} and {right}")
 
 
-def run(*args):
-    with Popen(["/Programs/image-viewer", *args]) as process:
-        try:
-            if args:
-                expect(process, 0x10, 0x90)
-                print("File opened independently of filename extension")
-                return
-            window = expect(process, 0x20, 0xe0)
-            tool("windowfocus", "--sync", window)
-            for key, left, right in [("p", 0xf0, 0x40), ("s", 0x60, 0xb0), ("j", 0x20, 0xe0)]:
-                tool("key", "alt+" + key)
-                expect(process, left, right)
-            print("All three sample buttons displayed the provider pixels")
-        finally:
-            process.terminate()
+# Exercise the same test records as actual files. No format is built into the viewer.
+def sample_files():
+    with tempfile.TemporaryDirectory() as folder:
+        path = Path(folder) / "test without extension"
+        for kind, left, right in [('jpeg', 0x20, 0xe0), ('png', 0xf0, 0x40), ('svg', 0x60, 0xb0)]:
+            path.write_bytes(('sample-image-' + kind + '\n').encode() + bytes([left, right]))
+            with Popen(['/Programs/image-viewer', str(path)]) as process:
+                try:
+                    expect(process, left, right)
+                finally:
+                    process.terminate()
+        print("All three installed providers returned expected pixels for extensionless files")
 
-
-run()
-with tempfile.TemporaryDirectory() as folder:
-    path = Path(folder) / "test without extension"
-    path.write_bytes(b"sample-image-png\n\x10\x90")
-    run(str(path))
 
 # A real PNG with two constant halves, no filename extension and a space.
 # Only the installed Image v1 module decodes the selected bytes.
@@ -88,6 +79,21 @@ def requester(process, window):
     assert '/System/Libraries/FileRequester.so' in Path(f'/proc/{process.pid}/maps').read_text()
 
 
+if not any(Path('/System/Resources/DataTypes/Images').glob('*.so')):
+    with Popen(['/Programs/image-viewer']) as process:
+        try:
+            window = tool('search', '--sync', '--onlyvisible', '--name', '^Image Viewer$').splitlines()[0]
+            requester(process, window)
+            tool('key', 'Escape')
+            time.sleep(.25)
+            assert process.poll() is None
+            assert '/System/Resources/DataTypes/Images/' not in Path(f'/proc/{process.pid}/maps').read_text()
+            print('Viewer and Open work with no image providers installed')
+        finally:
+            process.terminate()
+    raise SystemExit(0)
+
+sample_files()
 with tempfile.TemporaryDirectory() as folder:
     path = Path(folder) / 'actual image'
     path.write_bytes(bytes.fromhex('89504e470d0a1a0a') +
@@ -111,7 +117,9 @@ with tempfile.TemporaryDirectory() as folder:
                 raise SystemExit(0)
         finally:
             direct.terminate()
-    with Popen(['/Programs/image-viewer']) as proc:
+    previous = Path(folder) / 'previous image'
+    previous.write_bytes(b'sample-image-png\n\x20\xe0')
+    with Popen(['/Programs/image-viewer', str(previous)]) as proc:
         try:
             w = expect(proc, 0x20, 0xe0)
             requester(proc, w)

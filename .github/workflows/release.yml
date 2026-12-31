@@ -14,16 +14,14 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
-      - name: Install published decoders and GUI prerequisites
+      - name: Install build and display tools without image providers
         run: |
           sudo apt-get -o Acquire::Retries=3 update
           sudo apt-get install -y --no-install-recommends build-essential libgtk-3-dev pkg-config desktop-file-utils xvfb xauth xdotool python3-gi gir1.2-gtk-3.0
-          bash tests/install-providers.sh
-      - name: Test the loader, build the portable package and prepare the native installer
+      - name: Build the portable package and prepare the native installer
         run: |
           test ! -e /System/Libraries/FileRequester.so
           test ! -e /usr/include/infiltratr/file_requester_v1.h
-          make check
           desktop-file-validate packaging/image-viewer.desktop
           bash packaging/package.sh portable dist
           run="dist/image-viewer-$(cat VERSION)-native-installer.run"
@@ -45,13 +43,10 @@ jobs:
           }
           independent() {
             test ! -e /System/Libraries/FileRequester.so
-            if dpkg-deb -f "$1" Depends Pre-Depends Recommends Suggests | grep -qi file-requester; then exit 1; fi
+            if dpkg-deb -f "$1" Depends Pre-Depends Recommends Suggests | grep -Ei "file-requester|infiltrator-image-"; then exit 1; fi
             if dpkg-deb -c "$1" | grep -i FileRequester; then exit 1; fi
           }
           independent dist/*.deb
-          sudo dpkg --install dist/*.deb
-          verify "$version"
-          sudo dpkg --remove image-viewer
           dist/*.run --system-package-mode --build-only --output "$RUNNER_TEMP/standalone" --jobs 2
           independent "$RUNNER_TEMP/standalone/"*.deb
           # No OS or requester is installed. Run only the standalone viewer installer.
@@ -67,6 +62,14 @@ jobs:
           test ! -e /System/Commands/InfiltratorOS
           for header in include/infiltratr/file_requester*; do cmp "$header" "/usr/$header"; done
           test -r /System/Libraries/FileRequester.so
+          if compgen -G '/System/Resources/DataTypes/Images/*.so'; then exit 1; fi
+          verify "$version+native1"
+          sudo dpkg --remove image-viewer
+          # Test the opposite direction. Adding providers must leave the viewer absent.
+          bash tests/install-providers.sh
+          test ! -e /Programs/image-viewer
+          make check
+          sudo dpkg --install "$RUNNER_TEMP/standalone/"*.deb
           verify "$version+native1"
           sudo dpkg --remove image-viewer
           test -r /System/Libraries/FileRequester.so

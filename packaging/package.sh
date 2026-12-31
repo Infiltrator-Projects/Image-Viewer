@@ -34,10 +34,9 @@ Priority: optional
 Maintainer: Infiltrator Projects <noreply@infiltrator-projects.invalid>
 Homepage: https://github.com/Infiltrator-Projects/Image-Viewer
 Depends: libgtk-3-0t64 | libgtk-3-0, libstdc++6, libc6
-Suggests: infiltrator-image-jpeg, infiltrator-image-png, infiltrator-image-svg
 X-Infiltrator-Source-Revision: $revision
 X-Infiltrator-Native-Profile: $profile
 Description: InfiltratorOS image provider test viewer
- Opens local files and test records through installed Image v1 modules.
+ Opens local pictures through independently installed Image v1 modules.
 CONTROL
 dpkg-deb --root-owner-group -Zxz --build "$root" "$out/image-viewer_${version}_${arch}.deb"
