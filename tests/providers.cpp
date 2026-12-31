@@ -15,7 +15,7 @@ int main(int argc, char **argv)
     for (size_t i = 0; i < modules.size(); ++i) {
         const auto &sample = samples[i];
         const auto image = decode(sample.data, argv[1]);
-        assert(image.name == std::string(sample.label) + " sample");
+        assert(image.name == std::string(sample.label));
         assert(image.module == modules[i]);
         assert(image.width == 2 && image.height == 1 && image.cols == 2 && image.rows == 1);
         assert(image.pixels.size() == 2);

@@ -2,7 +2,7 @@
 #pragma once
 #include <string_view>
 
-// Test inputs for the three 0.0.2 sample modules. Use the normal probe path.
+// Two-pixel test records for the three image modules. Use the normal probe path.
 struct Sample {
     const char *label;
     std::string_view data;

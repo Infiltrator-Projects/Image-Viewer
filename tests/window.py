@@ -66,3 +66,44 @@ with tempfile.TemporaryDirectory() as folder:
     path = Path(folder) / "test without extension"
     path.write_bytes(b"sample-image-png\n\x10\x90")
     run(str(path))
+
+# A real PNG with two constant halves, no filename extension and a space.
+# Only the installed Image v1 module decodes the selected bytes.
+import struct
+import zlib
+
+
+def png_chunk(kind, data):
+    return (struct.pack('>I', len(data)) + kind + data +
+            struct.pack('>I', zlib.crc32(kind + data)))
+
+
+def requester(process, window):
+    tool('windowfocus', '--sync', window)
+    tool('key', '--clearmodifiers', 'ctrl+o')
+    dialog = tool('search', '--sync', '--onlyvisible', '--name', '^Open image$').splitlines()[-1]
+    tool('windowfocus', '--sync', dialog)
+    time.sleep(.2)
+    # Check that the actual shared library opened this dialog.
+    assert '/System/Libraries/FileRequester.so' in Path(f'/proc/{process.pid}/maps').read_text()
+
+
+with tempfile.TemporaryDirectory() as folder:
+    path = Path(folder) / 'actual image'
+    path.write_bytes(bytes.fromhex('89504e470d0a1a0a') +
+                     png_chunk(b'IHDR', struct.pack('>IIBBBBB', 2, 1, 8, 0, 0, 0, 0)) +
+                     png_chunk(b'IDAT', zlib.compress(bytes([0, 48, 192]))) +
+                     png_chunk(b'IEND', b''))
+    with Popen(['/Programs/image-viewer']) as proc:
+        try:
+            w = expect(proc, 0x20, 0xe0)
+            requester(proc, w)
+            tool('key', 'Escape')
+            w = expect(proc, 0x20, 0xe0)
+            requester(proc, w)
+            tool('type', '--clearmodifiers', '--delay', '10', str(path))
+            tool('key', 'Return')
+            expect(proc, 48, 192)
+            print('Shared requester preserved the current image on cancel and opened a real PNG')
+        finally:
+            proc.terminate()

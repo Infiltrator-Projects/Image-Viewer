@@ -2,6 +2,8 @@
 #include "image.hpp"
 #include "samples.hpp"
 #include <gtk/gtk.h>
+#include <infiltratr/file_requester_gtk3.hpp>
+#include <filesystem>
 #include <algorithm>
 #include <exception>
 #include <memory>
@@ -14,6 +16,7 @@ struct Viewer {
     GtkWidget *message = gtk_label_new(nullptr);
     GtkWidget *details = gtk_label_new(nullptr);
     Image image{};
+    std::string folder;
 
     void error(const char *reason)
     {
@@ -49,6 +52,8 @@ struct Viewer {
 
     void open(const char *path)
     {
+        auto dir = std::filesystem::path(path).parent_path();
+        if (!dir.empty()) folder = dir.string();
         GError *problem = nullptr;
         std::unique_ptr<GMappedFile, decltype(&g_mapped_file_unref)> file(
             g_mapped_file_new(path, FALSE, &problem), g_mapped_file_unref);
@@ -67,15 +72,22 @@ struct Viewer {
 
 static void choose_file(GtkButton *, Viewer *viewer)
 {
-    auto *dialog = gtk_file_chooser_native_new("Open image", GTK_WINDOW(viewer->window),
-                                              GTK_FILE_CHOOSER_ACTION_OPEN, "_Open", "_Cancel");
-    if (gtk_native_dialog_run(GTK_NATIVE_DIALOG(dialog)) == GTK_RESPONSE_ACCEPT) {
-        if (auto *path = gtk_file_chooser_get_filename(GTK_FILE_CHOOSER(dialog))) {
-            viewer->open(path);
-            g_free(path);
-        }
+    char path[4096];
+    const auto *start = viewer->folder.empty()
+        ? g_get_user_special_dir(G_USER_DIRECTORY_PICTURES) : viewer->folder.c_str();
+    int result = infiltratr::request_path(GTK_WINDOW(viewer->window), IFR_OPEN,
+                                          "Open image", start, path, sizeof path);
+    if (result == IFR_OK) viewer->open(path);
+    else if (result != IFR_CANCELLED) {
+        const char *reason = result == IFR_UNAVAILABLE
+            ? "FileRequester is unavailable. Install infiltrator-file-requester."
+            : result == IFR_NO_SPACE ? "The selected path is too long."
+                                     : "The file requester could not open this folder.";
+        auto *dialog = gtk_message_dialog_new(GTK_WINDOW(viewer->window), GTK_DIALOG_MODAL,
+            GTK_MESSAGE_ERROR, GTK_BUTTONS_CLOSE, "%s", reason);
+        gtk_dialog_run(GTK_DIALOG(dialog));
+        gtk_widget_destroy(dialog);
     }
-    g_object_unref(dialog);
 }
 
 static void sample_clicked(GtkButton *button, Viewer *viewer)

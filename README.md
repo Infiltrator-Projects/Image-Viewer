@@ -1,26 +1,21 @@
 # Image Viewer
 
-A small InfiltratorOS application for trying the installed Image v1 providers. The window shows the provider name, the loaded module and the image dimensions.
+Open local pictures with the installed InfiltratorOS Image v1 providers. The viewer shows the file name, image dimensions and the provider that decoded it.
 
-Install either the portable `.deb` or the native `.run` from [Releases](https://github.com/Infiltrator-Projects/Image-Viewer/releases/latest). Start **Image Viewer** from the applications menu or launch `/Programs/image-viewer`. InfiltratorOS 1.0.178 installs the three sample modules by default.
+## Opening a picture
 
-## Quick test
+Click **Open** or press **Ctrl+O**. The shared [FileRequester](https://github.com/Infiltrator-Projects/FileRequester) starts in Pictures and remembers the last folder for this session. Double-click a file, or type a path and press Enter. Escape leaves the current picture on screen.
 
-The initial JPEG sample shows a dark left half and a light right half. Choose **PNG** to reverse the contrast or **SVG** to try the two midtones. Each button sends a short test record through the same provider lookup and rendering code as **Open**. The three 0.0.2 providers recognise only these test records. Ordinary photos and drawings require providers with real decoders.
+You can also pass a file directly to `/Programs/image-viewer`. Each provider inspects the file contents, so an image can open without a filename extension. Install the JPEG, PNG and SVG providers for those formats. The sample buttons send a two-pixel test record through the same image interface.
 
-Press **Ctrl+O** to open a local file. You can also pass a path on the command line. This example exercises the PNG sample provider with two different grey values.
+## Installation
 
-```sh
-printf 'sample-image-png\n\020\220' > /tmp/viewer.sample
-/Programs/image-viewer /tmp/viewer.sample
-```
+The beta package depends on `infiltrator-file-requester`. The [native installer](https://github.com/Infiltrator-Projects/Image-Viewer/releases/latest) builds that library as a separate Debian package when needed. In build-only mode it emits the viewer package and leaves dependency installation to APT.
 
-## How it works
+The existing GTK 3 window presents the shared requester's controls. The requester opens from `/System/Libraries/FileRequester.so`. The viewer scans `/System/Resources/DataTypes/Images` for decoders on each open and asks the matching module for a preview up to 2048 pixels on the longer edge.
 
-The viewer scans `/System/Resources/DataTypes/Images` on each open. It asks each valid `infiltratr_image_provider_v1` table to probe the bytes, opens the matching reader, renders to an ARGB surface and closes the reader before unloading the module. GTK displays those pixels. The longest edge of the preview is limited to 2048 pixels. The viewer never guesses a decoder from the filename.
+## Building and testing
 
-## Build
+Install `build-essential`, `pkg-config`, `libgtk-3-dev` and `infiltrator-file-requester`, then run `make`. The requester package supplies the C interface and GTK 3 host adapter. Run `make check` with the three 0.1.0 image modules installed. For another module directory use `make check PROVIDERS=/absolute/path`.
 
-Install `build-essential`, `pkg-config` and `libgtk-3-dev`, then run `make` and `./build/image-viewer`. Run `make check` with the three sample modules installed. An alternate test directory can be passed to the test binary with `make check PROVIDERS=/absolute/path`.
-
-The two public ABI headers are from [Libraries 1.19.99](https://github.com/Infiltrator-Projects/Libraries/tree/6c8afb0a16d3aa74ee05d486f06afc63dd8b8ecf/include/infiltratr). This application is licensed under GPL-3.0-or-later.
+The Image v1 and graphics headers come from [Libraries 1.19.99](https://github.com/Infiltrator-Projects/Libraries/tree/6c8afb0a16d3aa74ee05d486f06afc63dd8b8ecf/include/infiltratr). Licensed under GPL-3.0-or-later.

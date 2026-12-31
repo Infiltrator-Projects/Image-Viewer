@@ -17,7 +17,7 @@ while (($#)); do
         --system-package-mode) shift ;; # Same dpkg ownership for OS and direct installs.
         --help|-h)
             echo "$repository $version image viewer"
-            echo 'Installs /Programs/image-viewer'
+            echo 'Installs /Programs/image-viewer and the shared FileRequester if needed.'
             echo 'Options include --profile aggressive|native|portable, --jobs N and --system-package-mode.'
             echo 'Use --build-only --output DIRECTORY to create a DEB without installing.'
             exit 0 ;;
@@ -54,11 +54,28 @@ git -C "$work/source" remote add origin "$url"
 git -C "$work/source" fetch --quiet --depth=1 origin "$revision"
 git -C "$work/source" checkout -q --detach FETCH_HEAD
 [[ $(git -C "$work/source" rev-parse HEAD) == "$revision" && $(<"$work/source/VERSION") == "$version" ]]
+# The v1 host adapter belongs to FileRequester. Build against the tested
+# revision even when the library is being installed at the same time.
+readonly requester_sha='0a98486f94dfe64ba9a161bd30e8fa3da56c0c8f'
+git init -q "$work/requester"
+git -C "$work/requester" fetch --quiet --depth=1 \
+    https://github.com/Infiltrator-Projects/FileRequester.git "$requester_sha"
+git -C "$work/requester" checkout -q --detach FETCH_HEAD
+[[ $(git -C "$work/requester" rev-parse HEAD) == "$requester_sha" ]]
+export REQUESTER_INCLUDE="$work/requester/include"
 MAKEFLAGS="-j$jobs" bash "$work/source/packaging/package.sh" "$profile" "$work/debs"
 debs=("$work/debs"/*.deb)
 [[ ${#debs[@]} == 1 && -s ${debs[0]} ]]
 if ((build_only)); then
     install -m 0644 "${debs[0]}" "$output/"
 else
-    "${admin[@]}" dpkg --install "${debs[0]}"
+    # Direct installs build the dependency locally. In build-only mode the
+    # OS owns APT transactions and resolves the declared package dependency.
+    installed=$(dpkg-query -W -f='${db:Status-Abbrev} ${Version}' infiltrator-file-requester 2>/dev/null || :)
+    if [[ $installed != "ii "* ]] || ! dpkg --compare-versions "${installed##* }" ge 0.1.0 ||
+       [[ ! -r /System/Libraries/FileRequester.so ]]; then
+        MAKEFLAGS="-j$jobs" bash "$work/requester/packaging/package.sh" "$profile" "$work/library"
+        debs=("$work/library"/*.deb "${debs[@]}")
+    fi
+    "${admin[@]}" dpkg --install "${debs[@]}"
 fi

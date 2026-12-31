@@ -31,7 +31,7 @@ if gh release view "$tag" --json isDraft > /dev/null 2>&1; then
 else
     gh release create "$tag" "dist/$run" "dist/$deb" --target "$GITHUB_SHA" --draft \
         --title "Image Viewer $version" \
-        --notes 'Small Image v1 test viewer for InfiltratorOS. Open a file or try the three built-in test records. The current 0.0.2 image providers only accept their test records.'
+        --notes 'Open images through the shared InfiltratorOS FileRequester. The viewer uses the installed Image v1 providers for decoding.'
 fi
 verify draft
 gh release edit "$tag" --draft=false --latest
