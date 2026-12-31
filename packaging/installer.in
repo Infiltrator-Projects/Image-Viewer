@@ -17,7 +17,8 @@ while (($#)); do
         --system-package-mode) shift ;; # Same dpkg ownership for OS and direct installs.
         --help|-h)
             echo "$repository $version image viewer"
-            echo 'Installs /Programs/image-viewer.'
+            echo 'Installs /Programs/image-viewer and runs the FileRequester installer if needed.'
+            echo 'Install the image providers for the formats you want to open.'
             echo 'Options include --profile aggressive|native|portable, --jobs N and --system-package-mode.'
             echo 'Use --build-only --output DIRECTORY to create a DEB without installing.'
             exit 0 ;;
@@ -36,6 +37,7 @@ fi
 admin=()
 if ((EUID != 0 && !build_only)); then admin=(sudo --); fi
 required=(git make g++ pkg-config dpkg dpkg-deb)
+if ((!build_only)); then required+=(nm sha256sum curl); fi
 missing=()
 for tool in "${required[@]}"; do command -v "$tool" >/dev/null || missing+=("$tool"); done
 if ! pkg-config --exists gtk+-3.0; then missing+=(libgtk-3-dev); fi
@@ -43,7 +45,7 @@ if ((${#missing[@]})); then
     printf 'Missing build tools: %s\n' "${missing[*]}" >&2
     if ((build_only)); then exit 1; fi
     "${admin[@]}" apt-get -o DPkg::Lock::Timeout=300 update
-    "${admin[@]}" apt-get -o DPkg::Lock::Timeout=300 install -y --no-install-recommends build-essential pkg-config libgtk-3-dev git
+    "${admin[@]}" apt-get -o DPkg::Lock::Timeout=300 install -y --no-install-recommends build-essential pkg-config libgtk-3-dev git binutils curl ca-certificates
     for tool in "${required[@]}"; do command -v "$tool" >/dev/null; done
     pkg-config --exists gtk+-3.0
 fi
@@ -59,6 +61,27 @@ debs=("$work/debs"/*.deb)
 [[ ${#debs[@]} == 1 && -s ${debs[0]} ]]
 if ((build_only)); then
     install -m 0644 "${debs[0]}" "$output/"
-else
-    "${admin[@]}" dpkg --install "${debs[0]}"
+    exit 0
 fi
+
+# The OS queues FileRequester separately. Only standalone installs get here.
+requester=/System/Libraries/FileRequester.so
+has_requester() {
+    [[ -f "$requester" && -r "$requester" && -s "$requester" ]] &&
+        nm -D --defined-only --format=posix "$requester" 2>/dev/null |
+        grep -E '^infiltratr_file_requester_v1 T ' >/dev/null
+}
+if ! has_requester; then
+    if [[ -e $requester || -L $requester ]]; then
+        echo 'Existing FileRequester does not expose a readable v1 interface. Leaving it unchanged.' >&2
+        exit 1
+    fi
+    run="$work/file-requester-0.1.0-native-installer.run"
+    sha=f0e9c3cea03140fb37ff89d90a8830b9b065ccea70d088bc1651069bcb58606b
+    curl --proto '=https' --proto-redir '=https' --retry 3 --max-time 90 -fsSL \
+        "https://github.com/Infiltrator-Projects/FileRequester/releases/download/v0.1.0/${run##*/}" -o "$run"
+    printf '%s  %s\n' "$sha" "$run" | sha256sum --check
+    bash "$run" --profile "$profile" --jobs "$jobs"
+    has_requester || { echo 'FileRequester did not install its v1 interface.' >&2; exit 1; }
+fi
+"${admin[@]}" dpkg --install "${debs[0]}"

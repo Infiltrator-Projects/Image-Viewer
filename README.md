@@ -10,7 +10,9 @@ You can also pass a file directly to `/Programs/image-viewer`. Each provider ins
 
 ## Installation
 
-The Debian package and [native installer](https://github.com/Infiltrator-Projects/Image-Viewer/releases/latest) install Image Viewer alone. InfiltratorOS builds FileRequester separately. If it is absent, you can still open a picture from Files or pass its path on the command line. The Open button looks for the shared module each time you use it.
+The standalone [native installer](https://github.com/Infiltrator-Projects/Image-Viewer/releases/latest) checks for the FileRequester v1 entry point. If the library is missing, the installer downloads FileRequester’s own `.run`, verifies its SHA-256 and runs it with the selected profile and job count. You can use the viewer without installing InfiltratorOS. Image format providers are separate.
+
+InfiltratorOS 1.0.180 selects both native installers by default. Its build-only invocation produces only Image Viewer. The portable viewer package also installs independently. Direct file paths work without FileRequester. The Open button looks for the library each time you use it.
 
 The existing GTK 3 window presents the shared requester's controls. The requester opens from `/System/Libraries/FileRequester.so`. The viewer scans `/System/Resources/DataTypes/Images` for decoders on each open and asks the matching module for a preview up to 2048 pixels on the longer edge.
 

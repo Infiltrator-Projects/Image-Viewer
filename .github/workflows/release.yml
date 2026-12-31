@@ -54,16 +54,17 @@ jobs:
           sudo dpkg --remove image-viewer
           dist/*.run --system-package-mode --build-only --output "$RUNNER_TEMP/standalone" --jobs 2
           independent "$RUNNER_TEMP/standalone/"*.deb
-          dist/*.run --profile aggressive --jobs 2
+          # No OS or requester is installed. Run only the standalone viewer installer.
+          test ! -e /System/Commands/InfiltratorOS
           test ! -e /System/Libraries/FileRequester.so
-          verify "$version+native1"
-          # Only the optional integration test installs the separate library.
-          (
-            cd "$RUNNER_TEMP"
-            curl -fsSL --proto '=https' --retry 3 --max-time 60 'https://github.com/Infiltrator-Projects/FileRequester/releases/download/v0.1.0/infiltrator-file-requester_0.1.0_amd64.deb' -o infiltrator-file-requester_0.1.0_amd64.deb
-            echo 'f238aa019101c6b1b7a057eaca5f9b8ba22aa14e0ba6cb9baaad1692ced14acc  infiltrator-file-requester_0.1.0_amd64.deb' | sha256sum --check
-            sudo dpkg --install infiltrator-file-requester_0.1.0_amd64.deb
-          )
+          dist/*.run --profile aggressive --jobs 2
+          library=/System/Libraries/FileRequester.so
+          dpkg-query -L infiltrator-file-requester | grep -Fx "$library"
+          test "$(dpkg-query -W -f='${Version}' infiltrator-file-requester)" = "0.1.0+native1"
+          before=$(stat -c '%d:%i:%z' "$library")
+          dist/*.run --profile aggressive --jobs 2
+          test "$before" = "$(stat -c '%d:%i:%z' "$library")"
+          test ! -e /System/Commands/InfiltratorOS
           for header in include/infiltratr/file_requester*; do cmp "$header" "/usr/$header"; done
           test -r /System/Libraries/FileRequester.so
           verify "$version+native1"
