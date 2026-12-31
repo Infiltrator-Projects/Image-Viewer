@@ -94,6 +94,23 @@ with tempfile.TemporaryDirectory() as folder:
                      png_chunk(b'IHDR', struct.pack('>IIBBBBB', 2, 1, 8, 0, 0, 0, 0)) +
                      png_chunk(b'IDAT', zlib.compress(bytes([0, 48, 192]))) +
                      png_chunk(b'IEND', b''))
+    with Popen(['/Programs/image-viewer', str(path)]) as direct:
+        try:
+            expect(direct, 48, 192)
+            assert '/System/Libraries/FileRequester.so' not in Path(f'/proc/{direct.pid}/maps').read_text()
+            print('A real PNG opened directly without loading FileRequester')
+            if not Path('/System/Libraries/FileRequester.so').is_file():
+                w = expect(direct, 48, 192)
+                tool('windowfocus', '--sync', w)
+                tool('key', '--clearmodifiers', 'ctrl+o')
+                dialog = tool('search', '--sync', '--onlyvisible', '--name', '^Open image unavailable$').splitlines()[-1]
+                tool('windowfocus', '--sync', dialog)
+                tool('key', 'Escape')
+                expect(direct, 48, 192)
+                print('Missing optional requester left the picture intact')
+                raise SystemExit(0)
+        finally:
+            direct.terminate()
     with Popen(['/Programs/image-viewer']) as proc:
         try:
             w = expect(proc, 0x20, 0xe0)

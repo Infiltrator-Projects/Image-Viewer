@@ -80,11 +80,12 @@ static void choose_file(GtkButton *, Viewer *viewer)
     if (result == IFR_OK) viewer->open(path);
     else if (result != IFR_CANCELLED) {
         const char *reason = result == IFR_UNAVAILABLE
-            ? "FileRequester is unavailable. Install infiltrator-file-requester."
+            ? "The system file requester is unavailable. Open a picture from Files instead."
             : result == IFR_NO_SPACE ? "The selected path is too long."
                                      : "The file requester could not open this folder.";
         auto *dialog = gtk_message_dialog_new(GTK_WINDOW(viewer->window), GTK_DIALOG_MODAL,
             GTK_MESSAGE_ERROR, GTK_BUTTONS_CLOSE, "%s", reason);
+        gtk_window_set_title(GTK_WINDOW(dialog), "Open image unavailable");
         gtk_dialog_run(GTK_DIALOG(dialog));
         gtk_widget_destroy(dialog);
     }

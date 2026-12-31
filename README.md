@@ -10,12 +10,12 @@ You can also pass a file directly to `/Programs/image-viewer`. Each provider ins
 
 ## Installation
 
-The beta package depends on `infiltrator-file-requester`. The [native installer](https://github.com/Infiltrator-Projects/Image-Viewer/releases/latest) builds that library as a separate Debian package when needed. In build-only mode it emits the viewer package and leaves dependency installation to APT.
+The Debian package and [native installer](https://github.com/Infiltrator-Projects/Image-Viewer/releases/latest) install Image Viewer alone. InfiltratorOS builds FileRequester separately. If it is absent, you can still open a picture from Files or pass its path on the command line. The Open button looks for the shared module each time you use it.
 
 The existing GTK 3 window presents the shared requester's controls. The requester opens from `/System/Libraries/FileRequester.so`. The viewer scans `/System/Resources/DataTypes/Images` for decoders on each open and asks the matching module for a preview up to 2048 pixels on the longer edge.
 
 ## Building and testing
 
-Install `build-essential`, `pkg-config`, `libgtk-3-dev` and `infiltrator-file-requester`, then run `make`. The requester package supplies the C interface and GTK 3 host adapter. Run `make check` with the three 0.1.0 image modules installed. For another module directory use `make check PROVIDERS=/absolute/path`.
+Install `build-essential`, `pkg-config` and `libgtk-3-dev`, then run `make`. The public C interface and GTK 3 host adapter headers in `include/infiltratr` match [FileRequester 0.1.0](https://github.com/Infiltrator-Projects/FileRequester/tree/v0.1.0/include/infiltratr). Run `make check` with the three 0.1.0 image modules installed. For another module directory use `make check PROVIDERS=/absolute/path`.
 
 The Image v1 and graphics headers come from [Libraries 1.19.99](https://github.com/Infiltrator-Projects/Libraries/tree/6c8afb0a16d3aa74ee05d486f06afc63dd8b8ecf/include/infiltratr). Licensed under GPL-3.0-or-later.
