@@ -22,7 +22,7 @@ def expect(process, left, right):
     for _ in range(100):
         if process.poll() is not None:
             raise RuntimeError("viewer exited before rendering")
-        # In the 1024x768 test display the 720x480 window sits at the origin
+        # In the 1024x768 test display the 864x608 window sits at the origin
         # or at the centre. Locate it so decorations do not affect sampling.
         try:
             windows = tool("search", "--onlyvisible", "--name", "^Image Viewer").splitlines()
@@ -42,20 +42,6 @@ def expect(process, left, right):
                     return window
         time.sleep(0.05)
     raise RuntimeError(f"expected grey levels {left} and {right}")
-
-
-# Exercise the same test records as actual files. No format is built into the viewer.
-def sample_files():
-    with tempfile.TemporaryDirectory() as folder:
-        path = Path(folder) / "test without extension"
-        for kind, left, right in [('jpeg', 0x20, 0xe0), ('png', 0xf0, 0x40), ('svg', 0x60, 0xb0)]:
-            path.write_bytes(('sample-image-' + kind + '\n').encode() + bytes([left, right]))
-            with Popen(['/Programs/image-viewer', str(path)]) as process:
-                try:
-                    expect(process, left, right)
-                finally:
-                    process.terminate()
-        print("All three installed providers returned expected pixels for extensionless files")
 
 
 # A real PNG with two constant halves, no filename extension and a space.
@@ -93,13 +79,15 @@ if not any(Path('/System/Resources/DataTypes/Images').glob('*.so')):
             process.terminate()
     raise SystemExit(0)
 
-sample_files()
 with tempfile.TemporaryDirectory() as folder:
     path = Path(folder) / 'actual image'
-    path.write_bytes(bytes.fromhex('89504e470d0a1a0a') +
-                     png_chunk(b'IHDR', struct.pack('>IIBBBBB', 2, 1, 8, 0, 0, 0, 0)) +
-                     png_chunk(b'IDAT', zlib.compress(bytes([0, 48, 192]))) +
-                     png_chunk(b'IEND', b''))
+    def write_png(dest, left, right):
+        scanline = bytes([0]) + bytes([left] * 60 + [right] * 60)
+        dest.write_bytes(bytes.fromhex('89504e470d0a1a0a') +
+                         png_chunk(b'IHDR', struct.pack('>IIBBBBB', 120, 60, 8, 0, 0, 0, 0)) +
+                         png_chunk(b'IDAT', zlib.compress(scanline * 60)) +
+                         png_chunk(b'IEND', b''))
+    write_png(path, 48, 192)
     with Popen(['/Programs/image-viewer', str(path)]) as direct:
         try:
             expect(direct, 48, 192)
@@ -118,9 +106,13 @@ with tempfile.TemporaryDirectory() as folder:
         finally:
             direct.terminate()
     previous = Path(folder) / 'previous image'
-    previous.write_bytes(b'sample-image-png\n\x20\xe0')
+    write_png(previous, 32, 224)
     with Popen(['/Programs/image-viewer', str(previous)]) as proc:
         try:
+            w = expect(proc, 0x20, 0xe0)
+            tool('windowfocus', '--sync', w)
+            for key in ('plus', 'minus', '0', 'F11', 'Escape'):
+                tool('key', '--clearmodifiers', key)
             w = expect(proc, 0x20, 0xe0)
             requester(proc, w)
             tool('key', 'Escape')

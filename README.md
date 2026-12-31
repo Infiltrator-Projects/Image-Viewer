@@ -4,9 +4,13 @@ Open local pictures with the installed InfiltratorOS Image v1 providers. The vie
 
 ## Opening a picture
 
-Click **Open** or press **Ctrl+O**. The shared [FileRequester](https://github.com/Infiltrator-Projects/FileRequester) starts in Pictures and remembers the last folder for this session. Double-click a file, or type a path and press Enter. Escape leaves the current picture on screen.
+Drop a local picture into the window, click **Open** or press **Ctrl+O**. The shared [FileRequester](https://github.com/Infiltrator-Projects/FileRequester) starts in Pictures and remembers the last folder for this session. Double-click a file, or type a path and press Enter. Escape leaves the current picture on screen.
 
 You can also pass a file directly to `/Programs/image-viewer`. Each provider inspects the file contents, so an image can open without a filename extension. Choose image providers independently. The viewer opens with no format preselected and discovers installed modules each time you open a picture.
+
+Open always shows folders. It lists a file only if at least one installed Image v1 provider recognises its contents. With no providers you can still browse folders. Press **F5** to rescan after adding or removing modules. The dialog draws thumbnails for visible files and a larger preview for the selection. A damaged file can be recognised but fail to render.
+
+Use **+** and **−** or the mouse wheel to zoom. Drag the picture to pan. Press **0** to fit the picture or **F11** to toggle full screen. Escape leaves full screen, or returns to fit when already windowed. The viewer scales a rendered surface of up to 2048 pixels on its longer edge.
 
 ## Installation
 
@@ -18,6 +22,6 @@ The existing GTK 3 window presents the shared requester's controls. The requeste
 
 ## Building and testing
 
-Install `build-essential`, `pkg-config` and `libgtk-3-dev`, then run `make`. The public C interface and GTK 3 host adapter headers in `include/infiltratr` match [FileRequester 0.1.0](https://github.com/Infiltrator-Projects/FileRequester/tree/v0.1.0/include/infiltratr). Run `make check` with the three 0.1.0 image modules installed. For another module directory use `make check PROVIDERS=/absolute/path`.
+Install `build-essential`, `pkg-config` and `libgtk-3-dev`, then run `make`. The public C interface and GTK 3 host adapter headers in `include/infiltratr` match [FileRequester 0.1.1](https://github.com/Infiltrator-Projects/FileRequester/tree/v0.1.1/include/infiltratr). Run `make check` with the JPEG, PNG and SVG test providers installed. Only this test target retrieves the checksummed files from the provider test suites into the temporary build directory. For another module directory use `make check PROVIDERS=/absolute/path`.
 
 The Image v1 and graphics headers come from [Libraries 1.19.99](https://github.com/Infiltrator-Projects/Libraries/tree/6c8afb0a16d3aa74ee05d486f06afc63dd8b8ecf/include/infiltratr). Licensed under GPL-3.0-or-later.

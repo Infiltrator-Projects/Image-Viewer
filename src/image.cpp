@@ -1,78 +1,110 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "image.hpp"
-#include <infiltratr/file_providers_v1.h>
 #include <infiltratr/graphics.h>
 #include <algorithm>
-#include <cstring>
+#include <cerrno>
 #include <dlfcn.h>
-#include <memory>
+#include <fcntl.h>
 #include <stdexcept>
+#include <sys/stat.h>
+#include <unistd.h>
 
 namespace fs = std::filesystem;
-
-static int32_t read_at(void *context, uint64_t offset, void *out, size_t count)
-{
-    const auto &data = *static_cast<std::string_view *>(context);
-    if (offset > data.size() || count > data.size() - offset) return INFILTRATR_FILE_LIMIT;
-    if (count && !out) return INFILTRATR_FILE_INVALID;
-    if (count) std::memcpy(out, data.data() + offset, count);
-    return INFILTRATR_FILE_OK;
+namespace {
+// Supply only the ranges a provider actually requests, even for a very large
+// file. A short read after a file is changed or removed is an ordinary error.
+struct Source {
+    int fd;
+    InfiltratrFileSourceV1 input{this, 0, read_at, nullptr};
+    explicit Source(const fs::path &path) : fd(open(path.c_str(), O_RDONLY | O_CLOEXEC | O_NONBLOCK)) {
+        struct stat info{};
+        if (fd >= 0 && !fstat(fd, &info) && S_ISREG(info.st_mode) && info.st_size > 0)
+            input.size_bytes = info.st_size;
+    }
+    Source(const Source &) = delete;
+    ~Source() { if (fd >= 0) close(fd); }
+    static int32_t read_at(void *ctx, uint64_t offset, void *out, size_t count) {
+        const auto &s = *static_cast<Source *>(ctx);
+        if (offset > s.input.size_bytes || count > s.input.size_bytes - offset) return INFILTRATR_FILE_LIMIT;
+        if (count && !out) return INFILTRATR_FILE_INVALID;
+        auto *dst = static_cast<char *>(out);
+        while (count) {
+            ssize_t n = pread(s.fd, dst, count, offset);
+            if (n < 0 && errno == EINTR) continue;
+            if (n <= 0) return INFILTRATR_FILE_IO_ERROR;
+            count -= n;
+            dst += n;
+            offset += n;
+        }
+        return INFILTRATR_FILE_OK;
+    }
+};
 }
 
-Image decode(std::string_view bytes, const fs::path &directory)
+ImageProviders::ImageProviders(const fs::path &directory)
 {
     std::error_code error;
     std::vector<fs::path> files;
     for (fs::directory_iterator it(directory, error), end; !error && it != end; it.increment(error)) {
         std::error_code ignored;
-        if (it->path().extension() == ".so" && it->is_regular_file(ignored))
-            files.push_back(it->path());
+        if (it->path().extension() == ".so" && it->is_regular_file(ignored)) files.push_back(it->path());
     }
-    if (error || files.empty())
-        throw std::runtime_error("No image providers found in " + directory.string());
-
     std::sort(files.begin(), files.end());
-    InfiltratrFileSourceV1 input{&bytes, bytes.size(), read_at, nullptr};
-    bool usable = false;
-    std::string failure;
     for (const auto &file : files) {
-        auto unload = [](void *lib) { dlclose(lib); };
-        std::unique_ptr<void, decltype(unload)> lib(dlopen(file.c_str(), RTLD_NOW | RTLD_LOCAL), unload);
-        if (!lib) continue;
+        auto *handle = dlopen(file.c_str(), RTLD_NOW | RTLD_LOCAL);
+        if (!handle) continue;
+        std::shared_ptr<void> lib(handle, dlclose);
         auto entry = reinterpret_cast<InfiltratrImageProviderEntryV1>(
-            dlsym(lib.get(), INFILTRATR_IMAGE_PROVIDER_SYMBOL));
+            dlsym(handle, INFILTRATR_IMAGE_PROVIDER_SYMBOL));
         const auto *api = entry ? entry() : nullptr;
-        if (!infiltratr_image_provider_v1_valid(api)) continue;
-        usable = true;
-        const auto probe = api->probe(&input);
-        if (probe == INFILTRATR_FILE_NO_MATCH) continue;
-        if (probe != INFILTRATR_FILE_OK) {
-            failure = std::string(api->name) + " could not inspect the file.";
-            continue;
-        }
+        if (infiltratr_image_provider_v1_valid(api))
+            modules.push_back({lib, api, file.filename().string()});
+    }
+}
+
+bool ImageProviders::accepts(const fs::path &path) const
+{
+    if (empty()) return false;
+    Source f(path);
+    if (!f.input.size_bytes) return false;
+    for (auto &m : modules)
+        if (m.api->probe(&f.input) == INFILTRATR_FILE_OK) return true;
+    return false;
+}
+
+Image ImageProviders::load(const fs::path &path, unsigned thumbnail_edge) const
+{
+    if (empty()) throw std::runtime_error("No image providers are installed.");
+    Source f(path);
+    if (!f.input.size_bytes) throw std::runtime_error("The file is empty or cannot be read.");
+    const unsigned limit = thumbnail_edge ? std::min(2048u, thumbnail_edge) : 2048u;
+    std::string failure;
+    for (const auto &m : modules) {
+        const auto *api = m.api;
+        if (api->probe(&f.input) != INFILTRATR_FILE_OK) continue;
         void *handle = nullptr;
         InfiltratrImageInfoV1 info{};
-        if (api->open(&input, &handle, &info) != INFILTRATR_FILE_OK || !handle) {
+        if (api->open(&f.input, &handle, &info) != INFILTRATR_FILE_OK || !handle) {
             failure = std::string(api->name) + " could not open the file.";
             continue;
         }
-        // Close before the module unloads. Keep only copied strings and host-owned pixels.
         std::unique_ptr<void, InfiltratrFileCloseV1> reader(handle, api->close);
         const auto [w, h] = info.size;
         if ((w == 0) != (h == 0)) {
             failure = std::string(api->name) + " returned invalid dimensions.";
             continue;
         }
-        // Ask the provider for a bounded preview, even for very large inputs.
-        const uint64_t edge = std::max<uint64_t>({2048, w, h});
-        const int cols = w ? std::max(1, int(uint64_t(w) * 2048 / edge)) : 1024;
-        const int rows = h ? std::max(1, int(uint64_t(h) * 2048 / edge)) : 1024;
-        Image image{api->name, file.filename().string(), w, h, cols, rows, {}};
-        image.pixels.resize(size_t(cols) * rows);
-        InfiltratrSurface dest{size_t(cols), size_t(rows), image.pixels.size(), image.pixels.data()};
+        const auto edge = std::max({limit, w, h});
+        const auto fit = [=](uint64_t n) {
+            return n ? std::max(1, int(n * limit / edge)) : int(std::min(limit, 1024u));
+        };
+        Image image{api->name, m.filename, w, h, fit(w), fit(h), {}};
+        image.pixels.resize(size_t(image.cols) * image.rows);
+        InfiltratrSurface dest{size_t(image.cols), size_t(image.rows), image.pixels.size(), image.pixels.data()};
+        if (thumbnail_edge && api->thumbnail && api->thumbnail(reader.get(), &dest) == INFILTRATR_FILE_OK)
+            return image;
         if (api->render(reader.get(), &dest) == INFILTRATR_FILE_OK) return image;
         failure = image.name + " could not render the image.";
     }
-    if (!usable) throw std::runtime_error("No usable Image v1 provider in " + directory.string());
     throw std::runtime_error(failure.empty() ? "No installed image provider recognised this file." : failure);
 }

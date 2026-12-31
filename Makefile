@@ -16,7 +16,12 @@ build/providers: tests/providers.cpp src/image.cpp $(HEADERS)
 	$(CXX) $(FLAGS) tests/providers.cpp src/image.cpp -o $@ -ldl
 
 check: build/providers
+	bash tests/real-images.sh
 	./build/providers "$(PROVIDERS)"
 
 clean:
 	rm -rf build dist
+
+build/picker: tests/picker.cpp src/image.cpp $(HEADERS)
+	@mkdir -p build
+	$(CXX) $(FLAGS) tests/picker.cpp src/image.cpp -o $@ $$(pkg-config --cflags --libs gtk+-3.0) -ldl

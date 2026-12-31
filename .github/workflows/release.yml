@@ -55,7 +55,7 @@ jobs:
           dist/*.run --profile aggressive --jobs 2
           library=/System/Libraries/FileRequester.so
           dpkg-query -L infiltrator-file-requester | grep -Fx "$library"
-          test "$(dpkg-query -W -f='${Version}' infiltrator-file-requester)" = "0.1.0+native1"
+          test "$(dpkg-query -W -f='${Version}' infiltrator-file-requester)" = "0.1.1+native1"
           before=$(stat -c '%d:%i:%z' "$library")
           dist/*.run --profile aggressive --jobs 2
           test "$before" = "$(stat -c '%d:%i:%z' "$library")"
@@ -68,7 +68,8 @@ jobs:
           # Test the opposite direction. Adding providers must leave the viewer absent.
           bash tests/install-providers.sh
           test ! -e /Programs/image-viewer
-          make check
+          make check build/picker
+          timeout 25s xvfb-run -a -s "-screen 0 1024x768x24" ./build/picker
           sudo dpkg --install "$RUNNER_TEMP/standalone/"*.deb
           verify "$version+native1"
           sudo dpkg --remove image-viewer
@@ -79,7 +80,8 @@ jobs:
           verify "$version"
           sudo dpkg --remove image-viewer
           test ! -e /Programs/image-viewer
-          make check
+          make check build/picker
+          timeout 25s xvfb-run -a -s "-screen 0 1024x768x24" ./build/picker
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: viewer-${{ github.sha }}

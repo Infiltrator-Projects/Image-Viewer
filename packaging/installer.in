@@ -76,10 +76,10 @@ if ! has_requester; then
         echo 'Existing FileRequester does not expose a readable v1 interface. Leaving it unchanged.' >&2
         exit 1
     fi
-    run="$work/file-requester-0.1.0-native-installer.run"
-    sha=f0e9c3cea03140fb37ff89d90a8830b9b065ccea70d088bc1651069bcb58606b
+    run="$work/file-requester-0.1.1-native-installer.run"
+    sha=b129164e249fef8db5e3d1416e04552eeac91702dc85954bed5714f4132080a5
     curl --proto '=https' --proto-redir '=https' --retry 3 --max-time 90 -fsSL \
-        "https://github.com/Infiltrator-Projects/FileRequester/releases/download/v0.1.0/${run##*/}" -o "$run"
+        "https://github.com/Infiltrator-Projects/FileRequester/releases/download/v0.1.1/${run##*/}" -o "$run"
     printf '%s  %s\n' "$sha" "$run" | sha256sum --check
     bash "$run" --profile "$profile" --jobs "$jobs"
     has_requester || { echo 'FileRequester did not install its v1 interface.' >&2; exit 1; }

@@ -31,7 +31,7 @@ if gh release view "$tag" --json isDraft > /dev/null 2>&1; then
 else
     gh release create "$tag" "dist/$run" "dist/$deb" --target "$GITHUB_SHA" --draft \
         --title "Image Viewer $version" \
-        --notes 'The standalone native installer runs FileRequester’s verified installer if needed. InfiltratorOS handles it independently. No image format is preselected, installed or suggested by the viewer.'
+        --notes 'Open shows pictures recognised by installed image providers, with row thumbnails and a larger preview. Press F5 to rescan. Drag and drop, zoom, pan and full screen are available. The standalone installer supplies FileRequester when needed. Image formats remain independent.'
 fi
 verify draft
 gh release edit "$tag" --draft=false --latest
