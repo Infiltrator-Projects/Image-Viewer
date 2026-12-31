@@ -1,0 +1,77 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+name: Image Viewer
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 7
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Install the three published Image v1 packages and GUI prerequisites
+        run: |
+          sudo apt-get -o Acquire::Retries=3 update
+          sudo apt-get install -y --no-install-recommends build-essential libgtk-3-dev pkg-config desktop-file-utils xvfb xauth xdotool python3-gi gir1.2-gtk-3.0
+          bash tests/install-providers.sh
+      - name: Test the loader, build the portable package and prepare the native installer
+        run: |
+          make check
+          desktop-file-validate packaging/image-viewer.desktop
+          bash packaging/package.sh portable dist
+          run="dist/image-viewer-$(cat VERSION)-native-installer.run"
+          sed -e "s/@VERSION@/$(cat VERSION)/g" -e "s/@REVISION@/$GITHUB_SHA/g" packaging/installer.in > "$run"
+          chmod +x "$run"
+          "$run" --help
+      - name: Verify the installed portable and native windows against actual provider pixels
+        env:
+          GDK_BACKEND: x11
+          NO_AT_BRIDGE: '1'
+        run: |
+          set -euo pipefail
+          version=$(cat VERSION)
+          verify() {
+            test "$(dpkg-query -W -f='${Version}' image-viewer)" = "$1"
+            test "$(dpkg-query -W -f='${X-Infiltrator-Source-Revision}' image-viewer)" = "$GITHUB_SHA"
+            dpkg-query -L image-viewer | grep -Fx /Programs/image-viewer
+            xvfb-run -a -s "-screen 0 1024x768x24" /usr/bin/python3 tests/window.py
+          }
+          sudo dpkg --install dist/*.deb
+          verify "$version"
+          dist/*.run --profile aggressive --jobs 2
+          verify "$version+native1"
+          sudo dpkg --remove image-viewer
+          test ! -e /Programs/image-viewer
+          make check
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: viewer-${{ github.sha }}
+          path: dist/*
+          if-no-files-found: error
+          retention-days: 3
+  publish:
+    needs: check
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 4
+    permissions:
+      contents: write
+      actions: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: viewer-${{ github.sha }}
+          path: dist
+      - name: Publish and verify both installers
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: bash packaging/publish.sh

@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Image Viewer
+Comment=View an image with an installed InfiltratorOS provider
+Icon=image-x-generic
+Exec=/Programs/image-viewer %f
+Terminal=false
+Categories=Graphics;Viewer;
