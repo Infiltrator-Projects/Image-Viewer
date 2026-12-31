@@ -70,6 +70,13 @@ static gboolean check(gpointer) {
 }
 int main(int argc, char **argv) {
     gtk_init(&argc, &argv);
+    if (argc == 2 && std::string(argv[1]) == "--missing-requester") {
+        char out[32] = "unchanged";
+        int rc = infiltratr::request_path(nullptr, IFR_OPEN, "Open image", nullptr, out, sizeof out, scan);
+        assert(rc == IFR_UNAVAILABLE && std::string(out) == "unchanged");
+        std::cout << "Missing FileRequester leaves selection unchanged\n";
+        return 0;
+    }
     char pattern[] = "/tmp/viewer-dialog-XXXXXX";
     const fs::path dir = mkdtemp(pattern);
     modules = dir / "modules";
