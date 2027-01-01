@@ -2,6 +2,10 @@
 
 Open a picture or a folder, drop files into the window, or run `/Programs/image-viewer` with local paths. A single picture opens with its neighbours in natural filename order. Pass multiple files for a specific selection. Use **Edit → Preferences → Choose default image formats** to select the types this account opens with the viewer. Installation leaves desktop defaults alone.
 
+## Pages and animation
+
+The viewer plays timed sequences automatically. Untimed pages wait for **Ctrl+Page Up** or **Ctrl+Page Down**. Toggle **Go → Play Frames** with **Ctrl+Space** to pause a sequence for individual inspection or play a sequence with no timing information.
+
 ## Browsing
 
 The shared [FileRequester](https://github.com/Infiltrator-Projects/FileRequester) shows folders and files recognised by installed Image v1 providers. Thumbnails and the main view use the same modules. Recognition uses the file contents, including for extensionless files. If no decoder is installed you can still browse folders. A recognised file may be damaged or use features its decoder cannot handle.
@@ -26,7 +30,7 @@ Use Preferences to adjust the background, transparency, slideshow and browsing b
 
 Save As lists the writable extensions discovered at runtime. Enter a filename with the desired extension. Use Ctrl or Shift in the gallery to select multiple files and Save As to create numbered copies. A batch stops if an output already exists.
 
-An unmodified same-format copy preserves the original bytes. To keep the original after editing, save to a new name. Rotation, flipping and conversion use the destination provider's writer. Re-encoding saves the displayed 8-bit pixels of one frame and leaves out metadata. JPEG is lossy and flattens transparency. JPEG, PNG and BMP providers from version 0.2.0 support writing. The first AVIF and SVG providers support reading. Save edits to those pictures in a writable format.
+An unmodified same-format copy preserves the original bytes. To keep the original after editing, save to a new name. Rotation, flipping and conversion use the destination provider's writer. Re-encoding saves the displayed 8-bit pixels of one frame and leaves out metadata. JPEG is lossy and flattens transparency. The JPEG, PNG, BMP, GIF, TIFF, SVG and AVIF providers support writing from version 0.2.0. GIF reduces the palette to at most 256 colours. SVG embeds a lossless PNG of the displayed pixels. Exporting edits does not preserve editable paths or text. AVIF writes a lossless 8-bit still. Use an unedited same-format copy to keep every animation frame or page.
 
 ## Installation
 
@@ -36,6 +40,6 @@ InfiltratorOS includes the viewer and FileRequester in its default installation.
 
 ## Building and testing
 
-Install `build-essential`, `pkg-config` and `libgtk-3-dev`, then run `make`. Run `make check` with the five test providers listed in `tests/install-providers.sh`. For an alternate directory use `make check PROVIDERS=/absolute/path`. Tests retrieve checksummed pictures into the temporary build directory. No sample pictures are installed.
+Install `build-essential`, `pkg-config` and `libgtk-3-dev`, then run `make`. Run `make check` with the seven test providers listed in `tests/install-providers.sh`. For an alternate directory use `make check PROVIDERS=/absolute/path`. Tests retrieve checksummed pictures into the temporary build directory. No sample pictures are installed.
 
 The public C interfaces and GTK 3 host adapter headers in `include/infiltratr` match [FileRequester 0.1.1](https://github.com/Infiltrator-Projects/FileRequester/tree/v0.1.1/include/infiltratr) and [Libraries 1.19.99](https://github.com/Infiltrator-Projects/Libraries/tree/6c8afb0a16d3aa74ee05d486f06afc63dd8b8ecf/include/infiltratr). Licensed under GPL-3.0-or-later.

@@ -4,6 +4,10 @@
 #include <iterator>
 namespace fs=std::filesystem;
 namespace {
+gint64 frameDelay(uint64_t duration) {
+    // A manually started, untimed sequence should still be readable.
+    return duration?std::clamp<uint64_t>(duration,20000,60000000):1000000;
+}
 bool is(const Text &id,std::initializer_list<const char *> choices) {
     return std::find(choices.begin(),choices.end(),id)!=choices.end();
 }
@@ -94,7 +98,9 @@ void Viewer::install(Document loaded) {
     folder=doc.path.parent_path();
     marked.clear(); anchor=index;
     frame=0;
-    nextFrame=g_get_monotonic_time()+std::clamp<uint64_t>(doc.image.duration,20000,60000000);
+    // Pages have no frame time. Only timed sequences start automatically.
+    playFrames=doc.image.frame && doc.image.duration>0;
+    nextFrame=g_get_monotonic_time()+frameDelay(doc.image.duration);
     nextCheck=g_get_monotonic_time()+1000000;
     if (prefs.remember) {
         auto &recent=prefs.recent;
@@ -167,11 +173,11 @@ void Viewer::tick() {
         else step(1);
     }
     auto &image=doc.image;
-    if (image.frame && now>=nextFrame && !paused) {
+    if (image.frame && playFrames && now>=nextFrame && !paused) {
         frame=(frame+1)%image.frames;
         if (!image.frame(image,frame)) image.frame=nullptr;
         else refreshFrame(false);
-        nextFrame=now+std::clamp<uint64_t>(image.duration,20000,60000000);
+        nextFrame=now+frameDelay(image.duration);
     }
     if (now>=nextCheck && !doc.dirty()) {
         nextCheck=now+1000000;
@@ -193,6 +199,9 @@ bool Viewer::allowed(const Text &id) const {
     if (id=="redo") return doc.cursor<doc.history.size();
     if (id=="save") return doc.dirty();
     if (id=="pause") return slides;
+    if (id=="playframes") return bool(doc.image.frame);
+    if (id=="prevpage") return doc.image.frame && !playFrames && frame>0;
+    if (id=="nextpage") return doc.image.frame && !playFrames && frame+1<doc.image.frames;
     if (is(id,{"horizontal","vertical","left","right"})) return !doc.image.frame && !slides;
     if (is(id,{"first","last","next","previous","random","all"})) return paths.size()>1;
     return true;
@@ -207,6 +216,7 @@ void Viewer::update() {
         if (id=="fullscreen") return fullscreen;
         if (id=="slides") return slides;
         if (id=="pause") return paused;
+        if (id=="playframes") return playFrames;
         return std::find(prefs.favourites.begin(),prefs.favourites.end(),doc.path.string())!=prefs.favourites.end();
     };
     for (const auto &[id,w]:menuItems) {
@@ -229,6 +239,8 @@ void Viewer::update() {
         auto &im=doc.image;
         const Text name=display(doc.path.filename());
         title+=" — "+name+(doc.dirty()?" *":"");
+        if (im.frame && !playFrames)
+            title+=" — Page "+std::to_string(frame+1)+" of "+std::to_string(im.frames);
         label(position,std::to_string(index+1)+" / "+std::to_string(paths.size()));
         Text description=im.name+"  ·  "+std::to_string(im.cols)+" × "+std::to_string(im.rows)+"  ·  "+name;
         if (marked.size()>1) description=std::to_string(marked.size())+" selected  ·  "+description;
@@ -247,7 +259,15 @@ void Viewer::dispatch(const Text &id) {
         else if (id=="close") {
             if (leave()) { prefs.store(); gtk_widget_destroy(window); return; }
         } else if (id=="next" || id=="previous") step(id=="next"?1:-1);
-        else if (id=="first") change(0);
+        else if (id=="playframes") {
+            playFrames=!playFrames;
+            nextFrame=g_get_monotonic_time()+frameDelay(doc.image.duration);
+        } else if (id=="prevpage" || id=="nextpage") {
+            const unsigned page=id=="nextpage"?frame+1:frame-1;
+            if (!doc.image.frame(doc.image,page)) throw std::runtime_error("This page could not be displayed.");
+            frame=page;
+            refreshFrame(false);
+        } else if (id=="first") change(0);
         else if (id=="last") change(paths.size()-1);
         else if (id=="random") change((index+g_random_int_range(1,int(paths.size())))%paths.size());
         else if (id=="reload") reload();

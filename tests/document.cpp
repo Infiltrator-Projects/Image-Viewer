@@ -52,7 +52,7 @@ int main(int argc,char **argv) {
     doc.save(providers,folder/"copy.jpg",Identity());
     assert(bytes(another)==bytes(folder/"copy.jpg"));
     doc.edit(Edit::vertical);
-    for (const auto &ext:{"bmp","jpeg","png"}) {
+    for (const auto &ext:{"bmp","jpeg","png","gif","tif","tiff","svg","avif"}) {
         auto out=folder/(std::string("Save As.")+ext);
         doc.save(providers,out,Identity());
         assert(providers.load(out).module==providers.format(ext));
@@ -63,8 +63,10 @@ int main(int argc,char **argv) {
     assert(bytes(another)==bytes(folder/"original.png"));
     doc.open(providers,"build/fixtures/coast.avif");
     doc.edit(Edit::horizontal);
-    rejects([&]{ doc.save(providers,folder/"other.avif",Identity()); });
-    assert(!fs::exists(folder/"other.avif"));
+    for (const auto &name:{"other.avif","other.svg","other.tiff"}) {
+        doc.save(providers,folder/name,Identity());
+        assert(providers.load(folder/name).pixels==doc.image.pixels);
+    }
     doc.save(providers,folder/"converted.png",Identity());
     assert(providers.load(folder/"converted.png").pixels==doc.image.pixels);
     doc.image.cols=doc.image.width=3007; doc.image.rows=doc.image.height=3;

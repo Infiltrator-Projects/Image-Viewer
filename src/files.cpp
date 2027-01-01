@@ -71,7 +71,8 @@ bool Viewer::save(bool as) {
     if (converting && (before.present || doc.image.frames>1 || doc.image.depth>8 || doc.image.alpha ||
                         !doc.image.tags.empty())) {
         Text body=(before.present?"Replace “"+display(target.filename())+"”?":"Save the displayed picture?");
-        body+="\n\nEncoding saves a single 8-bit picture. Metadata is omitted. Lossy formats may change colours, "
+        body+="\n\nSaving writes the displayed page as 8-bit pixels. Editable shapes and metadata are omitted. "
+              "Lossy formats may change colours, "
               "and a format without transparency will flatten transparent pixels.";
         if (!confirm("Save picture",body,before.present?"_Replace":"_Save")) return false;
     }

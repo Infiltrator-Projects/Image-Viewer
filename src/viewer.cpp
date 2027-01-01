@@ -43,6 +43,9 @@ const Action actions[]={
     {"reload","_Reload","r","view-refresh"},
     {"previous","_Previous Image","Left","go-previous"},
     {"next","_Next Image","Right","go-next"},
+    {"prevpage","Previous _Page","<Primary>Page_Up","go-up"},
+    {"nextpage","Next P_age","<Primary>Page_Down","go-down"},
+    {"playframes","Play _Frames","<Primary>space","media-playback-start"},
     {"first","_First Image","<Alt>Home","go-first"},
     {"last","_Last Image","<Alt>End","go-last"},
     {"random","_Random Image","<Primary>m","media-playlist-shuffle"},
@@ -61,7 +64,7 @@ static Text title(const Action &a) {
 }
 static bool checkItem(const Text &id) {
     return id=="toolbar"||id=="status"||id=="gallery"||id=="sidebar"||
-           id=="fullscreen"||id=="slides"||id=="pause"||id=="bookmark";
+           id=="fullscreen"||id=="slides"||id=="pause"||id=="playframes"||id=="bookmark";
 }
 static void connectAction(GtkWidget *w,const char *event,const char *id,Viewer *v) {
     g_object_set_data(G_OBJECT(w),"command",const_cast<char *>(id));
@@ -241,7 +244,7 @@ void Viewer::build() {
                    "trash","delete","-","customise","preferences"});
     group("_View",{"toolbar","status","gallery","sidebar","-","fullscreen","slides","pause","-",
                    "in","out","normal","fit","width","height","-","reload"});
-    group("_Go",{"previous","next","first","last","random"});
+    group("_Go",{"previous","next","first","last","random","-","prevpage","nextpage","playframes"});
     group("_Help",{"help","about"});
     gtk_menu_attach_to_widget(GTK_MENU(popup),window,nullptr);
     for (auto id:{"previous","next","-","with","location","properties","-","copy","saveas","print",

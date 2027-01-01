@@ -72,6 +72,7 @@ struct Viewer {
     enum class Zoom { fit, actual, width, height, custom } mode=Zoom::fit;
     double custom=1, dx=0, dy=0, lastX=0, lastY=0;
     gint64 nextSlide=0, nextFrame=0, nextCheck=0;
+    bool playFrames=false;
     unsigned frame=0, timer=0;
     std::vector<uint32_t> premultiplied;
     std::map<Path,Thumb> thumbs;

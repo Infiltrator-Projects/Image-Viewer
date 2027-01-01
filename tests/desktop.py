@@ -54,10 +54,10 @@ with tempfile.TemporaryDirectory() as tmp:
              GSETTINGS_BACKEND="memory",LC_ALL="C.UTF-8")
     photos=root/"photos"
     photos.mkdir()
-    for ext in ("avif","bmp","jpg","png","svg"):
+    for ext in ("avif","bmp","gif","jpg","png","svg","tiff"):
         shutil.copyfile("build/fixtures/coast."+ext,photos/("coast."+ext))
     (photos/"coast.aaa").write_bytes(b"not a picture")
-    for ext in ("avif","bmp","jpg","png","svg"):
+    for ext in ("avif","bmp","gif","jpg","png","svg","tiff"):
         with subprocess.Popen(["/Programs/image-viewer",str(photos/("coast."+ext))],env=env) as proc:
             try:
                 w=focus("^Image Viewer .*coast[.]"+ext)
@@ -84,7 +84,7 @@ with tempfile.TemporaryDirectory() as tmp:
                 wait(lambda:"coast.png" in tool("getwindowname",w),"previous picture")
                 key("Home")
                 wait(lambda:"coast.avif" in tool("getwindowname",w),"first supported picture")
-                key("End","Left")
+                key("End","Left","Left")
                 wait(lambda:"coast.png" in tool("getwindowname",w),"last and previous")
                 key("F9","ctrl+F9")
                 time.sleep(1.2)
@@ -133,12 +133,65 @@ with tempfile.TemporaryDirectory() as tmp:
                 defaults=home/".config/mimeapps.list"
                 wait(lambda:defaults.exists() and "image/png=image-viewer.desktop" in defaults.read_text(),
                      "default application for installed PNG")
-                for m in ("jpeg","png","bmp","avif","svg+xml"):
+                for m in ("jpeg","png","bmp","avif","svg+xml","gif","tiff"):
                     assert "image/"+m+"=image-viewer.desktop" in defaults.read_text(), defaults.read_text()
-                assert "image/gif=image-viewer.desktop" not in defaults.read_text()
+                assert "image/webp=image-viewer.desktop" not in defaults.read_text()
                 print("Navigation, rotation, undo, redo, gallery, Save As, copy, properties, trash cancellation and desktop defaults passed",flush=True)
             except Exception:
                 shot("failure-"+ext)
                 raise
             finally:
                 proc.terminate()
+
+    # Two single-pixel greyscale pages. No duration means no automatic advance.
+    from struct import pack
+    pages=bytearray(b"II"+pack("<HI",42,8))
+    for n in range(2):
+        at=len(pages)+2+9*12+4
+        entries=((256,4,1),(257,4,1),(258,3,8),(259,3,1),(262,3,1),
+                 (273,4,at),(277,3,1),(278,4,1),(279,4,1))
+        pages+=pack("<H",len(entries))
+        for tag,kind,value in entries:
+            pages+=pack("<HHII",tag,kind,1,value)
+        pages+=pack("<IBB",0 if n else at+2,255*n,0)
+    (root/"pages.tif").write_bytes(pages)
+
+    def centre():
+        geo=dict(x.split("=") for x in tool("getwindowgeometry","--shell",w).splitlines())
+        x=int(geo["X"])+int(geo["WIDTH"])//2
+        y=int(geo["Y"])+int(geo["HEIGHT"])//2
+        return Gdk.pixbuf_get_from_window(Gdk.get_default_root_window(),x,y,1,1).get_pixels()[0]
+
+    with subprocess.Popen(["/Programs/image-viewer",str(root/"pages.tif")],env=env) as proc:
+        try:
+            w=focus("^Image Viewer .*pages[.]tif .*Page 1 of 2")
+            time.sleep(.4)
+            assert centre()<8
+            key("ctrl+Page_Down")
+            wait(lambda:"Page 2 of 2" in tool("getwindowname",w) and centre()>247,"second page")
+            key("ctrl+Page_Up")
+            wait(lambda:"Page 1 of 2" in tool("getwindowname",w) and centre()<8,"first page")
+            print("Untimed page navigation passed",flush=True)
+        finally:
+            proc.terminate()
+
+    # Timed black/white frames with separate LZW streams.
+    animation=bytearray(b"GIF89a"+bytes.fromhex("01000100800000 000000 ffffff"))
+    for pixel in (0,1):
+        animation+=bytes.fromhex("21f9040019000000 2c000000000100010000 0202")
+        animation+=bytes((0x44+8*pixel,1,0))
+    animation.append(0x3b)
+    (root/"timed.gif").write_bytes(animation)
+    with subprocess.Popen(["/Programs/image-viewer",str(root/"timed.gif")],env=env) as proc:
+        try:
+            w=focus("^Image Viewer .*timed[.]gif")
+            wait(lambda:centre()>247,"white animation frame")
+            wait(lambda:centre()<8,"black animation frame")
+            key("ctrl+space")
+            wait(lambda:" of 2" in tool("getwindowname",w),"pause frame playback")
+            frozen=centre()
+            time.sleep(.32)
+            assert centre()==frozen
+            print("Automatic animation and pause passed",flush=True)
+        finally:
+            proc.terminate()
