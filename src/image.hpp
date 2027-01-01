@@ -19,7 +19,7 @@ struct Image : Raster {
     std::function<bool(Image &,unsigned)> frame;
 };
 
-inline constexpr char provider_dir[] = "/System/Resources/DataTypes/Images";
+inline constexpr char provider_dir[] = "/System/Libraries/Images";
 
 // An extension is a hint for encoding and desktop registration only.
 // Recognition, including for extensionless pictures, always goes through probe.

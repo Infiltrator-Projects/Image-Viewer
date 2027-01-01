@@ -9,8 +9,8 @@
 namespace gadtoolsBindings {
 static void *module() {
     static void *const library=[] {
-        auto *handle=dlopen("/System/Libraries/gadtools.so",RTLD_NOW|RTLD_LOCAL);
-        if(!handle) throw std::runtime_error("Cannot load gadtools.so");
+        auto *handle=dlopen("/System/Libraries/Interface/GadTools.so",RTLD_NOW|RTLD_LOCAL);
+        if(!handle) throw std::runtime_error("Cannot load GadTools.so");
         if(!dlsym(handle,"GT_GetIMsg")) {
             dlclose(handle);
             throw std::runtime_error("Installed gadtools.so has an incompatible interface.");

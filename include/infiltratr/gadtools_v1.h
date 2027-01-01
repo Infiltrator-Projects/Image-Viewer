@@ -7,7 +7,7 @@
 extern "C" {
 #endif
 
-#define IF_GADTOOLS_PATH "/System/Libraries/gadtools.so"
+#define IF_GADTOOLS_PATH "/System/Libraries/Interface/GadTools.so"
 
 typedef int32_t (*IfMenuMeasureV1)(void *context, const char *text, int32_t size);
 

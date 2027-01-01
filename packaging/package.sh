@@ -22,7 +22,7 @@ mkdir -p "$out"
 root=$(mktemp -d)
 chmod 755 "$root"
 trap 'rm -rf -- "$root"' EXIT
-install -Dm755 build/image-viewer "$root/Programs/image-viewer"
+install -Dm755 build/image-viewer "$root/Programs/Image Viewer"
 install -Dm644 packaging/image-viewer.desktop "$root/usr/share/applications/image-viewer.desktop"
 install -d -m755 "$root/DEBIAN"
 cat > "$root/DEBIAN/control" <<CONTROL
