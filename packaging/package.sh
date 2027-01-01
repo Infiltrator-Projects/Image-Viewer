@@ -33,7 +33,7 @@ Section: graphics
 Priority: optional
 Maintainer: Infiltrator Projects <noreply@infiltrator-projects.invalid>
 Homepage: https://github.com/Infiltrator-Projects/Image-Viewer
-Depends: libgtk-3-0t64 | libgtk-3-0, libstdc++6, libc6
+Depends: libstdc++6, libc6
 X-Infiltrator-Source-Revision: $revision
 X-Infiltrator-Native-Profile: $profile
 Description: Image Viewer

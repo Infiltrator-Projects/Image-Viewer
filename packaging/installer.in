@@ -36,18 +36,16 @@ elif [[ -n $output ]]; then
 fi
 admin=()
 if ((EUID != 0 && !build_only)); then admin=(sudo --); fi
-required=(git make g++ pkg-config dpkg dpkg-deb)
+required=(git make g++ dpkg dpkg-deb)
 if ((!build_only)); then required+=(nm sha256sum curl); fi
 missing=()
 for tool in "${required[@]}"; do command -v "$tool" >/dev/null || missing+=("$tool"); done
-if ! pkg-config --exists gtk+-3.0; then missing+=(libgtk-3-dev); fi
 if ((${#missing[@]})); then
     printf 'Missing build tools: %s\n' "${missing[*]}" >&2
     if ((build_only)); then exit 1; fi
     "${admin[@]}" apt-get -o DPkg::Lock::Timeout=300 update
-    "${admin[@]}" apt-get -o DPkg::Lock::Timeout=300 install -y --no-install-recommends build-essential pkg-config libgtk-3-dev git binutils curl ca-certificates
+    "${admin[@]}" apt-get -o DPkg::Lock::Timeout=300 install -y --no-install-recommends build-essential git binutils curl ca-certificates
     for tool in "${required[@]}"; do command -v "$tool" >/dev/null; done
-    pkg-config --exists gtk+-3.0
 fi
 work=$(mktemp -d)
 trap 'rm -rf -- "$work"' EXIT

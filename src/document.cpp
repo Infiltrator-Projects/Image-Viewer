@@ -4,7 +4,7 @@
 #include <cerrno>
 #include <fcntl.h>
 #include <fstream>
-#include <glib.h>
+#include <cctype>
 #include <stdexcept>
 #include <system_error>
 #include <unistd.h>
@@ -170,10 +170,23 @@ std::vector<Path> pictures_in(const ImageProviders &providers,const Path &folder
         if (!hidden && p.filename().string().front()=='.') continue;
         std::error_code error;
         if (!it->is_regular_file(error) || !providers.accepts(p)) continue;
-        auto *name=g_filename_display_basename(p.c_str());
-        auto *key=g_utf8_collate_key_for_filename(name,-1);
-        paths.emplace_back(key,p);
-        g_free(key); g_free(name);
+        // Group decimal runs by significant length, then by their digits.
+        // No integer conversion, so arbitrarily long file numbers sort naturally.
+        const auto name=p.filename().string();
+        std::string key;
+        for (size_t i=0;i<name.size();) {
+            if (name[i]<'0' || name[i]>'9') {
+                key.push_back(char(std::tolower(static_cast<unsigned char>(name[i++]))));
+                continue;
+            }
+            size_t begin=i;
+            while (i<name.size() && name[i]>='0' && name[i]<='9') ++i;
+            while (begin+1<i && name[begin]=='0') ++begin;
+            key+='0';
+            for (int shift=24;shift>=0;shift-=8) key+=char((i-begin)>>shift);
+            key.append(name,begin,i-begin);
+        }
+        paths.emplace_back(std::move(key),p);
     }
     if (ec) throw std::system_error(ec,"Cannot list the picture folder");
     std::sort(paths.begin(),paths.end());

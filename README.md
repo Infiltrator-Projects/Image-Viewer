@@ -36,10 +36,5 @@ An unmodified same-format copy preserves the original bytes. To keep the origina
 
 The [native installer](https://github.com/Infiltrator-Projects/Image-Viewer/releases/latest) checks for FileRequester v1. If missing, it downloads FileRequester's own native installer, verifies its SHA-256 and runs it with the selected build profile and job count. It leaves image provider selection to the user. Build-only mode produces just the viewer package.
 
-InfiltratorOS includes the viewer and FileRequester in its default installation. The portable viewer package installs independently. Direct file paths work without the requester. The existing GTK 3 window uses `/System/Libraries/FileRequester.so` for file and folder dialogs. Image providers live in `/System/Resources/DataTypes/Images`.
+InfiltratorOS includes the viewer and FileRequester in its default installation. The portable viewer package installs independently. Direct file paths work without the requester. The viewer uses `/System/Libraries/FileRequester.so` for file and folder dialogs. Image providers live in `/System/Resources/DataTypes/Images`.
 
-## Building and testing
-
-Install `build-essential`, `pkg-config` and `libgtk-3-dev`, then run `make`. Run `make check` with the seven test providers listed in `tests/install-providers.sh`. For an alternate directory use `make check PROVIDERS=/absolute/path`. Tests retrieve checksummed pictures into the temporary build directory. No sample pictures are installed.
-
-The public C interfaces and GTK 3 host adapter headers in `include/infiltratr` match [FileRequester 0.1.1](https://github.com/Infiltrator-Projects/FileRequester/tree/v0.1.1/include/infiltratr) and [Libraries 1.19.99](https://github.com/Infiltrator-Projects/Libraries/tree/6c8afb0a16d3aa74ee05d486f06afc63dd8b8ecf/include/infiltratr). Licensed under GPL-3.0-or-later.
