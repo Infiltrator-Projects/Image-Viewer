@@ -10,6 +10,8 @@
 #include <deque>
 #include <fstream>
 #include <future>
+#include <sstream>
+#include <cctype>
 #include <map>
 #include <set>
 #include <stdexcept>

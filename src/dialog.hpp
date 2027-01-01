@@ -40,4 +40,4 @@ struct Dialog {
     int hit(int x,int y) const;
 };
 int ask(Window &parent,const Text &title,const Text &message,Strings commands={"_Close"},int def=0);
-Path requestFile(Window &parent,unsigned mode,const Text &title,const Path &directory,bool combined=false);
+Path requestFile(Window &parent,unsigned mode,const Text &title,const Path &directory,bool combined=false,const Text &suggested={});

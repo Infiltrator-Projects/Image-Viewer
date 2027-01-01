@@ -67,19 +67,19 @@ requester=/System/Libraries/FileRequester.so
 has_requester() {
     [[ -f "$requester" && -r "$requester" && -s "$requester" ]] &&
         nm -D --defined-only --format=posix "$requester" 2>/dev/null |
-        grep -E '^infiltratr_file_requester_v1 T ' >/dev/null
+        grep -E '^infiltratr_file_dialog_v1 T ' >/dev/null
 }
 if ! has_requester; then
-    if [[ -e $requester || -L $requester ]]; then
-        echo 'Existing FileRequester does not expose a readable v1 interface. Leaving it unchanged.' >&2
+    if [[ -L $requester ]] || { [[ -e $requester ]] && ! dpkg-query -S "$requester" 2>/dev/null | grep -Fxq 'infiltrator-file-requester: /System/Libraries/FileRequester.so'; }; then
+        echo 'An unmanaged FileRequester is installed. Leaving it unchanged.' >&2
         exit 1
     fi
-    run="$work/file-requester-0.1.1-native-installer.run"
-    sha=b129164e249fef8db5e3d1416e04552eeac91702dc85954bed5714f4132080a5
+    run="$work/file-requester-0.1.3-native-installer.run"
+    sha=a7637bd058ec4bcdd756e5d391d681ba4ded744c80e9c6c5114bd45019926e4c
     curl --proto '=https' --proto-redir '=https' --retry 3 --max-time 90 -fsSL \
-        "https://github.com/Infiltrator-Projects/FileRequester/releases/download/v0.1.1/${run##*/}" -o "$run"
+        "https://github.com/Infiltrator-Projects/FileRequester/releases/download/v0.1.3/${run##*/}" -o "$run"
     printf '%s  %s\n' "$sha" "$run" | sha256sum --check
     bash "$run" --profile "$profile" --jobs "$jobs"
-    has_requester || { echo 'FileRequester did not install its v1 interface.' >&2; exit 1; }
+    has_requester || { echo 'FileRequester did not install the shared chooser.' >&2; exit 1; }
 fi
 "${admin[@]}" dpkg --install "${debs[0]}"

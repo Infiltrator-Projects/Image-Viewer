@@ -33,7 +33,7 @@ Section: graphics
 Priority: optional
 Maintainer: Infiltrator Projects <noreply@infiltrator-projects.invalid>
 Homepage: https://github.com/Infiltrator-Projects/Image-Viewer
-Depends: libstdc++6, libc6, libgcc-s1
+Depends: infiltrator-file-requester (>= 0.1.3), libstdc++6, libc6, libgcc-s1
 X-Infiltrator-Source-Revision: $revision
 X-Infiltrator-Native-Profile: $profile
 Description: Image Viewer

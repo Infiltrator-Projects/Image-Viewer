@@ -1,7 +1,9 @@
 # Image Viewer
 
-Open Image Viewer from the Graphics menu or the file manager. The desktop launcher opens a graphical window on a local X11 or XWayland display. Image Viewer draws its own interface and displays the pixels supplied by the installed Infiltrator image providers.
+Open Image Viewer from Graphics, the file manager, or the Open button. The application uses a local X11 or XWayland display. Its File, Edit, View, Go and Help menus and right-click actions are drawn by the viewer.
 
-The portable package installs the executable and desktop launcher. FileRequester supplies folder navigation for Open and Save As. The native installer supplies FileRequester when missing. Image providers are installed separately.
+FileRequester 0.1.3 supplies the graphical Open, Select Folder and Save As windows. The viewer passes file recognition and preview pixels from installed Infiltrator image providers. Double-click a folder to browse it or choose Select Folder to open its pictures. Choose Slideshow to play them.
 
-Build with a C++17 compiler and make. No external graphical toolkit or codec library is linked.
+Use Save As to keep the original or convert to a format with an installed writer. Select several thumbnails to export numbered copies. Print sends a PDF to a configured local print queue or saves a PDF. Open With, Open Containing Folder and Set as Desktop Background use the desktop's file manager and desktop services.
+
+The Debian package depends on the shared FileRequester package. The native installer includes the matching FileRequester installer reference. Picture providers are installed separately.

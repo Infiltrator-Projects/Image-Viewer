@@ -153,7 +153,7 @@ int Dialog::run() {
         if(e.kind==Event::button && (e.code==4 || e.code==5)) {
             scroll+=e.code==4?-90:90;dirty=true;continue;
         }
-        if(e.kind==Event::release) { pressed=-1;continue; }
+        if(e.kind==Event::release) { pressed=-1;moved=false;continue; }
         if(e.kind==Event::button && e.code==1) {
             for(int j=0;j<int(buttons.size());++j) if(buttons[j].contains(e.x,e.y)) return j;
             if(i<0) continue;
