@@ -23,7 +23,6 @@ root=$(mktemp -d)
 chmod 755 "$root"
 trap 'rm -rf -- "$root"' EXIT
 install -Dm755 build/image-viewer "$root/Programs/image-viewer"
-install -Dm644 packaging/image-viewer.desktop "$root/usr/share/applications/image-viewer.desktop"
 install -d -m755 "$root/DEBIAN"
 cat > "$root/DEBIAN/control" <<CONTROL
 Package: image-viewer
@@ -37,6 +36,6 @@ Depends: libstdc++6, libc6
 X-Infiltrator-Source-Revision: $revision
 X-Infiltrator-Native-Profile: $profile
 Description: Image Viewer
- Opens local pictures through independently installed Image v1 modules.
+ Decodes local pictures and prints their details. This build has no graphical window.
 CONTROL
 dpkg-deb --root-owner-group -Zxz --build "$root" "$out/image-viewer_${version}_${arch}.deb"

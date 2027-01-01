@@ -6,7 +6,11 @@ HEADERS = $(wildcard src/*.hpp include/infiltratr/*.h include/infiltratr/*.hpp)
 PROVIDERS ?= /System/Resources/DataTypes/Images
 
 .PHONY: all check clean
-all: build/providers build/document
+all: build/image-viewer
+
+build/image-viewer: $(SOURCES) $(HEADERS) VERSION
+	@mkdir -p build
+	$(CXX) $(FLAGS) -DVIEWER_VERSION='"$(shell cat VERSION)"' $(SOURCES) -o $@ -ldl
 
 build/providers: tests/providers.cpp src/image.cpp $(HEADERS)
 	@mkdir -p build
@@ -23,4 +27,3 @@ check: build/providers build/document
 
 clean:
 	rm -rf build dist
-

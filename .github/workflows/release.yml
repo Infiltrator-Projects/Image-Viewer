@@ -14,5 +14,48 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
-      - name: Build the standalone document and image provider code
-        run: make -j2
+      - name: Package the standalone command-line core without a window
+        run: |
+          set -euo pipefail
+          bash packaging/package.sh portable dist
+          run="dist/image-viewer-$(cat VERSION)-native-installer.run"
+          sed -e "s/@VERSION@/$(cat VERSION)/g" -e "s/@REVISION@/$GITHUB_SHA/g" packaging/installer.in > "$run"
+          chmod +x "$run"
+          "$run" --help
+          "$run" --build-only --output "$RUNNER_TEMP/native" --jobs 2
+          for deb in dist/*.deb "$RUNNER_TEMP/native/"*.deb; do
+            sudo dpkg --install "$deb"
+            /Programs/image-viewer --version | grep -F "$(cat VERSION)"
+            readelf -d /Programs/image-viewer | grep NEEDED
+            if readelf -d /Programs/image-viewer | grep NEEDED | grep -Ev '\[lib(c|stdc\+\+|m|gcc_s)\.so\.[0-9]+\]'; then exit 1; fi
+          done
+          bash tests/install-providers.sh
+          make -j2 check
+          /Programs/image-viewer build/fixtures/coast.*
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: viewer-${{ github.sha }}
+          path: dist/*
+          if-no-files-found: error
+          retention-days: 3
+  publish:
+    needs: check
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 4
+    permissions:
+      contents: write
+      actions: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: viewer-${{ github.sha }}
+          path: dist
+      - name: Publish and verify both installers
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: bash packaging/publish.sh
