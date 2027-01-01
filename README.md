@@ -6,4 +6,4 @@ Image Viewer calls `AslRequest` in `asl.so` for the graphical Open, Select Folde
 
 Use Save As to keep the original or convert to a format with an installed writer. Select several thumbnails to export numbered copies. Print sends a PDF to a configured local print queue or saves a PDF. Open With, Open Containing Folder and Set as Desktop Background use the desktop's file manager and desktop services.
 
-The Image Viewer package requires FileRequester 0.1.6 or newer. FileRequester installs one shared copy of `asl.so`, `gadtools.so` and `intuition.so` in /System/Libraries. The native installer includes the matching FileRequester installer reference. Picture providers are installed separately.
+The installer builds Image Viewer from this repository alone. It installs only the program and its launcher. The viewer loads `intuition.so` and `gadtools.so` at runtime and opens `asl.so` on request. Picture providers remain separate.

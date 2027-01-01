@@ -13,7 +13,7 @@ bool Viewer::save(bool as) {
     Path target=doc.path;
     if (as) {
         Text title=formats.empty()?"Save a copy":"Save As — "+join(formats,", ");
-        target=requestFile(window,IFR_SAVE_AS,title,folder,false,doc.path.filename().string());
+        target=requestFile(window,ASL_SAVE_AS,title,folder,false,doc.path.filename().string());
         if (target.empty()) return false;
     }
     const bool same=target==doc.path;
@@ -56,7 +56,7 @@ bool Viewer::save(bool as) {
 void Viewer::batch() {
     // A numbered export never renames, removes or overwrites any input.
     if (doc.dirty()) throw std::runtime_error("Save or undo the current edit before exporting a group.");
-    auto dir=requestFile(window,IFR_FOLDER,"Choose a destination for the selected pictures",folder);
+    auto dir=requestFile(window,ASL_FOLDER,"Choose a destination for the selected pictures",folder);
     if (dir.empty()) return;
     ImageProviders providers;
     Dialog dialog(window,"Save selected pictures",484,308,{"_Cancel","_Save copies"});

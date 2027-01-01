@@ -102,7 +102,7 @@ void Viewer::syncMenus() {
             definitions.push_back(std::move(menu));
         };
         int32_t count=0;
-        const auto *standard=infiltratr_gadtools_v1()->defaults(&count);
+        const auto *standard=GetDefaultMenus(&count);
         for(int i=0;i<count;++i) {
             Text title=standard[i].title;
             group(title,groups.at(title));

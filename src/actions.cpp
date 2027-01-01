@@ -33,7 +33,7 @@ bool Viewer::leave() {
 void Viewer::request(bool directory) {
     auto start=folder.empty()?Path(env("HOME","/")):folder;
     if(folder.empty() && fs::is_directory(start/"Pictures")) start/="Pictures";
-    auto p=requestFile(window,directory?IFR_FOLDER:IFR_OPEN,directory?"Open folder":"Open image",start,!directory);
+    auto p=requestFile(window,directory?ASL_FOLDER:ASL_OPEN,directory?"Open folder":"Open image",start,!directory);
     if(!p.empty()) open({p});
 }
 void Viewer::cancelFolder() {

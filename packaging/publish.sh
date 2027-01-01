@@ -31,7 +31,7 @@ if gh release view "$tag" --json isDraft > /dev/null 2>&1; then
 else
     gh release create "$tag" "dist/$run" "dist/$deb" --target "$GITHUB_SHA" --draft \
         --title "Image Viewer $version" \
-        --notes 'Image Viewer now opens the shared chooser through AslRequest in asl.so. FileRequester 0.1.6 provides ASL, GadTools and Intuition. The same chooser handles File → Open, Ctrl+O, Select Folder and Save As.'
+        --notes 'Image Viewer now builds and installs independently. The running viewer opens Intuition, GadTools and ASL from /System/Libraries. File → Open, Ctrl+O and drag and drop are unchanged.'
 fi
 verify draft
 gh release edit "$tag" --draft=false --latest

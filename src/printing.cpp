@@ -137,7 +137,7 @@ void Viewer::print() {
     int margins[]={36,18,0};
     auto pdf=page(doc.image,size,d.fields[orientation].choice,margins[d.fields[margin].choice]);
     if(destination==int(destinations.size())-1) {
-        auto target=requestFile(d.win,IFR_SAVE_AS,"Print to PDF",folder,false,doc.path.stem().string()+".pdf");
+        auto target=requestFile(d.win,ASL_SAVE_AS,"Print to PDF",folder,false,doc.path.stem().string()+".pdf");
         if(target.empty()) return;
         if(lower(target.extension().string())!=".pdf") throw std::runtime_error("Choose a PDF filename.");
         Identity before(target);

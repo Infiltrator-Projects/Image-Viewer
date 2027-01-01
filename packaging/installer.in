@@ -16,9 +16,8 @@ while (($#)); do
         --output) output=${2:?missing output directory}; shift 2 ;;
         --system-package-mode) shift ;; # Same dpkg ownership for OS and direct installs.
         --help|-h)
-            echo "$repository $version image viewer"
-            echo 'Installs /Programs/image-viewer and runs the FileRequester installer if needed.'
-            echo 'Install the image providers for the formats you want to open.'
+            echo "$repository $version Image Viewer"
+            echo 'Installs Image Viewer and its Graphics menu launcher.'
             echo 'Options include --profile aggressive|native|portable, --jobs N and --system-package-mode.'
             echo 'Use --build-only --output DIRECTORY to create a DEB without installing.'
             exit 0 ;;
@@ -36,16 +35,12 @@ elif [[ -n $output ]]; then
 fi
 admin=()
 if ((EUID != 0 && !build_only)); then admin=(sudo --); fi
-required=(git make g++ gcc dpkg dpkg-deb)
-if ((!build_only)); then required+=(nm sha256sum curl); fi
+required=(git make g++ dpkg dpkg-deb)
 missing=()
 for tool in "${required[@]}"; do command -v "$tool" >/dev/null || missing+=("$tool"); done
 if ((${#missing[@]})); then
     printf 'Missing build tools: %s\n' "${missing[*]}" >&2
-    if ((build_only)); then exit 1; fi
-    "${admin[@]}" apt-get -o DPkg::Lock::Timeout=300 update
-    "${admin[@]}" apt-get -o DPkg::Lock::Timeout=300 install -y --no-install-recommends build-essential git binutils curl ca-certificates
-    for tool in "${required[@]}"; do command -v "$tool" >/dev/null; done
+    exit 1
 fi
 work=$(mktemp -d)
 trap 'rm -rf -- "$work"' EXIT
@@ -59,32 +54,6 @@ debs=("$work/debs"/*.deb)
 [[ ${#debs[@]} == 1 && -s ${debs[0]} ]]
 if ((build_only)); then
     install -m 0644 "${debs[0]}" "$output/"
-    exit 0
+else
+    "${admin[@]}" dpkg --install "${debs[0]}"
 fi
-
-# The OS queues FileRequester separately. Only standalone installs get here.
-requester=/System/Libraries/asl.so
-has_requester() {
-    local installed
-    installed=$(dpkg-query -W -f='${Version}' infiltrator-file-requester 2>/dev/null) &&
-        dpkg --compare-versions "$installed" ge 0.1.6 &&
-        [[ -s "$requester" && -s /System/Libraries/intuition.so && -s /System/Libraries/gadtools.so ]] &&
-        nm -D --defined-only --format=posix "$requester" 2>/dev/null |
-        grep -E '^AslRequest T ' >/dev/null
-}
-if ! has_requester; then
-    for library in "$requester" /System/Libraries/{als,FileRequester,intuition,gadtools}.so; do
-        if [[ -L $library || -e $library ]] && ! dpkg-query -S "$library" 2>/dev/null | grep -Fxq "infiltrator-file-requester: $library"; then
-            echo "Unmanaged library at $library. Leaving it unchanged." >&2
-            exit 1
-        fi
-    done
-    run="$work/file-requester-0.1.6-native-installer.run"
-    sha=233059418cfd16c62d8878753116633226ddae3cacaf5eb5be6db84f1f14b582
-    curl --proto '=https' --proto-redir '=https' --retry 3 --max-time 90 -fsSL \
-        "https://github.com/Infiltrator-Projects/FileRequester/releases/download/v0.1.6/${run##*/}" -o "$run"
-    printf '%s  %s\n' "$sha" "$run" | sha256sum --check
-    bash "$run" --profile "$profile" --jobs "$jobs"
-    has_requester || { echo 'FileRequester did not install the shared chooser.' >&2; exit 1; }
-fi
-"${admin[@]}" dpkg --install "${debs[0]}"
