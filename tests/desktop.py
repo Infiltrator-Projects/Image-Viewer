@@ -101,9 +101,10 @@ with tempfile.TemporaryDirectory() as tmp:
                 copy=root/"turned.png"
                 tool("type","--clearmodifiers","--delay","5",str(copy))
                 key("Return")
-                if not copy.exists() and tool("search","--onlyvisible","--name","^Save picture$"):
-                    focus("^Save picture$")
-                    key("alt+s")
+                # This RGBA picture must prompt before writing a flattened frame.
+                focus("^Save picture$")
+                assert not copy.exists()
+                key("alt+s")
                 wait(copy.exists,"Save As")
                 assert copy.read_bytes()[16:24]==bytes.fromhex("0000016800000280")
                 assert (photos/"coast.png").read_bytes()==Path("build/fixtures/coast.png").read_bytes()
