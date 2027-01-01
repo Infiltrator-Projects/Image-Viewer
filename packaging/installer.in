@@ -17,7 +17,7 @@ while (($#)); do
         --system-package-mode) shift ;; # Same dpkg ownership for OS and direct installs.
         --help|-h)
             echo "$repository $version image viewer"
-            echo 'Installs /Programs/image-viewer (command-line build only).'
+            echo 'Installs /Programs/image-viewer and runs the FileRequester installer if needed.'
             echo 'Install the image providers for the formats you want to open.'
             echo 'Options include --profile aggressive|native|portable, --jobs N and --system-package-mode.'
             echo 'Use --build-only --output DIRECTORY to create a DEB without installing.'
@@ -37,6 +37,7 @@ fi
 admin=()
 if ((EUID != 0 && !build_only)); then admin=(sudo --); fi
 required=(git make g++ dpkg dpkg-deb)
+if ((!build_only)); then required+=(nm sha256sum curl); fi
 missing=()
 for tool in "${required[@]}"; do command -v "$tool" >/dev/null || missing+=("$tool"); done
 if ((${#missing[@]})); then
@@ -61,4 +62,24 @@ if ((build_only)); then
     exit 0
 fi
 
+# The OS queues FileRequester separately. Only standalone installs get here.
+requester=/System/Libraries/FileRequester.so
+has_requester() {
+    [[ -f "$requester" && -r "$requester" && -s "$requester" ]] &&
+        nm -D --defined-only --format=posix "$requester" 2>/dev/null |
+        grep -E '^infiltratr_file_requester_v1 T ' >/dev/null
+}
+if ! has_requester; then
+    if [[ -e $requester || -L $requester ]]; then
+        echo 'Existing FileRequester does not expose a readable v1 interface. Leaving it unchanged.' >&2
+        exit 1
+    fi
+    run="$work/file-requester-0.1.1-native-installer.run"
+    sha=b129164e249fef8db5e3d1416e04552eeac91702dc85954bed5714f4132080a5
+    curl --proto '=https' --proto-redir '=https' --retry 3 --max-time 90 -fsSL \
+        "https://github.com/Infiltrator-Projects/FileRequester/releases/download/v0.1.1/${run##*/}" -o "$run"
+    printf '%s  %s\n' "$sha" "$run" | sha256sum --check
+    bash "$run" --profile "$profile" --jobs "$jobs"
+    has_requester || { echo 'FileRequester did not install its v1 interface.' >&2; exit 1; }
+fi
 "${admin[@]}" dpkg --install "${debs[0]}"

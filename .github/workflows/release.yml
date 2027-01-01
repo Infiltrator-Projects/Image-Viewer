@@ -14,9 +14,12 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
-      - name: Package the standalone command-line core without a window
+      - name: Package the graphical viewer and original desktop launcher
         run: |
           set -euo pipefail
+          sudo apt-get -o Acquire::Retries=3 update
+          sudo apt-get install -y --no-install-recommends xvfb xauth xdotool desktop-file-utils
+          desktop-file-validate packaging/image-viewer.desktop
           bash packaging/package.sh portable dist
           run="dist/image-viewer-$(cat VERSION)-native-installer.run"
           sed -e "s/@VERSION@/$(cat VERSION)/g" -e "s/@REVISION@/$GITHUB_SHA/g" packaging/installer.in > "$run"
@@ -25,13 +28,20 @@ jobs:
           "$run" --build-only --output "$RUNNER_TEMP/native" --jobs 2
           for deb in dist/*.deb "$RUNNER_TEMP/native/"*.deb; do
             sudo dpkg --install "$deb"
-            /Programs/image-viewer --version | grep -F "$(cat VERSION)"
+            cmp packaging/image-viewer.desktop /usr/share/applications/image-viewer.desktop
             readelf -d /Programs/image-viewer | grep NEEDED
             if readelf -d /Programs/image-viewer | grep NEEDED | grep -Ev '\[lib(c|stdc\+\+|m|gcc_s)\.so\.[0-9]+\]'; then exit 1; fi
           done
           bash tests/install-providers.sh
           make -j2 check
-          /Programs/image-viewer build/fixtures/coast.*
+          timeout 20s xvfb-run -a bash -ec '
+            /Programs/image-viewer build/fixtures/coast.png &
+            viewer=$!
+            xdotool search --sync --onlyvisible --all --pid "$viewer" --name "Image Viewer" getwindowname
+            sleep 1
+            kill -0 "$viewer"
+            kill "$viewer"
+          '
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: viewer-${{ github.sha }}

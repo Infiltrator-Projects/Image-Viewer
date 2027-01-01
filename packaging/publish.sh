@@ -31,7 +31,7 @@ if gh release view "$tag" --json isDraft > /dev/null 2>&1; then
 else
     gh release create "$tag" "dist/$run" "dist/$deb" --target "$GITHUB_SHA" --draft \
         --title "Image Viewer $version" \
-        --notes 'Command-line image and document core only. This update removes the graphical viewer and its desktop entry. It decodes files through the installed Image v1 providers and prints their details.'
+        --notes 'Restores the original Graphics menu launcher and a graphical-only Image Viewer. Open pictures, browse a folder, zoom, rotate, flip and play a slideshow using the native display window and installed image providers.'
 fi
 verify draft
 gh release edit "$tag" --draft=false --latest

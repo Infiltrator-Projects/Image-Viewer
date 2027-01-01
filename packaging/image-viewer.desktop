@@ -1,0 +1,18 @@
+[Desktop Entry]
+Type=Application
+Name=Image Viewer
+GenericName=Image Viewer
+Comment=Browse, view and edit pictures through installed image providers
+Icon=image-x-generic
+Exec=/Programs/image-viewer %f
+Terminal=false
+Categories=Graphics;Viewer;
+Actions=OpenFolder;Slideshow;
+
+[Desktop Action OpenFolder]
+Name=Open Folder
+Exec=/Programs/image-viewer --open-folder
+
+[Desktop Action Slideshow]
+Name=Slideshow
+Exec=/Programs/image-viewer --slide-show --open-folder
