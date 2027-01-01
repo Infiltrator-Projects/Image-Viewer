@@ -268,6 +268,27 @@ void Display::convert(Id win,Id which,Id type,unsigned time) {
     issue(request(24,0,{win,which,type,atom("_VIEWER_SELECTION"),time}));
 }
 void Display::paste(Id win) { convert(win,atom("CLIPBOARD"),atom("UTF8_STRING"),0); }
+void Display::enterDrag(const Bytes &b) {
+    dragSource=u32(b,12);dragFormat=0;
+    if(!dragSource) return;
+    std::vector<Id> offered;
+    if(u32(b,16)&1) {
+        auto list=reply(request(20,0,{dragSource,atom("XdndTypeList"),4,0,1024}));
+        if(list[1]!=32 || u32(list,8)!=4) return;
+        size_t n=std::min<size_t>(u32(list,16),(list.size()-32)/4);
+        for(size_t i=0;i<n;++i) offered.push_back(u32(list,32+i*4));
+    } else offered={u32(b,20),u32(b,24),u32(b,28)};
+    for(auto name:{"text/uri-list","x-special/gnome-copied-files","x-special/gnome-icon-list",
+                   "text/plain;charset=utf-8","text/plain","UTF8_STRING"}) {
+        auto type=atom(name);
+        if(std::find(offered.begin(),offered.end(),type)!=offered.end()) {dragFormat=type;break;}
+    }
+}
+void Display::finishDrag(Id target,bool accepted) {
+    if(dragSource) client(dragSource,atom("XdndFinished"),
+                         {target,accepted?1u:0u,accepted?atom("XdndActionCopy"):0u,0,0});
+    dragSource=dragFormat=0;
+}
 void Display::selection(const Bytes &b,Event &e) {
     e.window=u32(b,8);
     Id which=u32(b,12),prop=u32(b,20);
@@ -276,14 +297,23 @@ void Display::selection(const Bytes &b,Event &e) {
         auto p=reply(request(20,1,{e.window,prop,0,0,262144}));
         auto n=u32(p,16);
         if(p[1]==8 && !u32(p,12) && n<=p.size()-32) {
-            e.kind=drop?Event::drop:Event::paste;
             e.data.assign(reinterpret_cast<char*>(p.data()+32),n);
+            if(!drop) e.kind=Event::paste;
+            else if(dragSource && dragFormat && u32(b,16)==dragFormat) {
+                // File managers can include operation and icon-position records.
+                // Ignore those, remote URIs, and comments, preserving path spaces.
+                for(auto &ch:e.data) if(ch=='\r' || ch=='\0') ch='\n';
+                std::istringstream lines(e.data);Text line;
+                while(std::getline(lines,line)) {
+                    if(line.empty() || line.front()=='#') continue;
+                    auto path=line.front()=='/'?Path(line):fromUri(line);
+                    if(path.is_absolute()) e.dropped.push_back(std::move(path));
+                }
+                if(!e.dropped.empty()) e.kind=Event::drop;
+            }
         }
     }
-    if(drop && dragSource) {
-        client(dragSource,atom("XdndFinished"),{e.window,e.kind==Event::drop?1u:0u,atom("XdndActionCopy"),0,0});
-        dragSource=0;
-    }
+    if(drop) finishDrag(e.window,e.kind==Event::drop);
 }
 Event Display::pollEvent(int timeout) {
     Event e;
@@ -324,11 +354,14 @@ Event Display::pollEvent(int timeout) {
     } else if(type==33) {
         Id message=u32(b,8),sender=u32(b,12);
         if(message==atom("WM_PROTOCOLS") && sender==atom("WM_DELETE_WINDOW")) e.kind=Event::close;
-        else if(message==atom("XdndEnter")) dragSource=sender;
-        else if(message==atom("XdndPosition") && sender==dragSource)
-            client(sender,atom("XdndStatus"),{e.window,3,0,0,atom("XdndActionCopy")});
-        else if(message==atom("XdndDrop") && sender==dragSource)
-            convert(e.window,atom("XdndSelection"),atom("text/uri-list"),u32(b,20));
+        else if(message==atom("XdndEnter")) enterDrag(b);
+        else if(message==atom("XdndLeave") && sender==dragSource) dragSource=dragFormat=0;
+        else if(message==atom("XdndPosition") && sender && sender==dragSource)
+            client(sender,atom("XdndStatus"),{e.window,dragFormat?3u:2u,0,0,dragFormat?atom("XdndActionCopy"):0u});
+        else if(message==atom("XdndDrop") && sender && sender==dragSource) {
+            if(dragFormat) convert(e.window,atom("XdndSelection"),dragFormat,u32(b,20));
+            else finishDrag(e.window,false);
+        }
     } else if(type==28 && b[16]==1) advance(e.window,u32(b,8));
     else if(type==29 && u32(b,8)==owner) { clipboard.clear(); transfers.clear(); owner=0; }
     else if(type==30) offer(b);

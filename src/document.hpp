@@ -2,6 +2,7 @@
 #pragma once
 #include "image.hpp"
 #include <sys/stat.h>
+#include <atomic>
 
 struct Identity {
     struct stat st{};
@@ -29,4 +30,5 @@ struct Document {
               bool copyOriginal=false) const;
 };
 
+std::vector<Path> folder_entries(const Path &folder,bool hidden,const std::atomic_bool *cancel=nullptr);
 std::vector<Path> pictures_in(const ImageProviders &providers,const Path &folder,bool hidden);

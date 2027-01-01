@@ -162,14 +162,15 @@ void Document::save(const ImageProviders &providers,const Path &dest,const Ident
     file.commit(dest,before);
 }
 
-std::vector<Path> pictures_in(const ImageProviders &providers,const Path &folder,bool hidden) {
+std::vector<Path> folder_entries(const Path &folder,bool hidden,const std::atomic_bool *cancel) {
     std::vector<std::pair<std::string,Path>> paths;
     std::error_code ec;
     for (fs::directory_iterator it(folder,ec), end; !ec && it!=end; it.increment(ec)) {
+        if(cancel && cancel->load(std::memory_order_relaxed)) return {};
         Path p=it->path();
         if (!hidden && p.filename().string().front()=='.') continue;
         std::error_code error;
-        if (!it->is_regular_file(error) || !providers.accepts(p)) continue;
+        if (!it->is_regular_file(error)) continue;
         // Group decimal runs by significant length, then by their digits.
         // No integer conversion, so arbitrarily long file numbers sort naturally.
         const auto name=p.filename().string();
@@ -193,5 +194,11 @@ std::vector<Path> pictures_in(const ImageProviders &providers,const Path &folder
     std::vector<Path> files;
     files.reserve(paths.size());
     for (auto &p : paths) files.push_back(std::move(p.second));
+    return files;
+}
+
+std::vector<Path> pictures_in(const ImageProviders &providers,const Path &folder,bool hidden) {
+    auto files=folder_entries(folder,hidden);
+    files.erase(std::remove_if(files.begin(),files.end(),[&](const Path &p){return !providers.accepts(p);}),files.end());
     return files;
 }

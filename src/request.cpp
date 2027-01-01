@@ -22,7 +22,11 @@ int preview(void *context,const char *path,uint32_t edge,uint32_t *pixels,uint32
 }
 }
 Path requestFile(Window &parent,unsigned mode,const Text &title,const Path &directory,bool combined,const Text &suggested) {
-    static std::shared_ptr<void> lib(dlopen(INFILTRATR_FILE_REQUESTER_PATH,RTLD_NOW|RTLD_LOCAL),dlclose);
+    static std::shared_ptr<void> lib;
+    if(!lib) {
+        void *module=dlopen(INFILTRATR_FILE_REQUESTER_PATH,RTLD_NOW|RTLD_LOCAL);
+        if(module) lib.reset(module,dlclose);
+    }
     if(!lib) throw std::runtime_error("FileRequester could not be loaded.");
     auto choose=reinterpret_cast<IfrDialogFnV1>(dlsym(lib.get(),INFILTRATR_FILE_DIALOG_SYMBOL));
     if(!choose) throw std::runtime_error("FileRequester 0.1.4 or later is required.");

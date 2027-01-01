@@ -1,13 +1,14 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
 #include "dialog.hpp"
+#include <atomic>
 struct Settings {
     bool toolbar=true, status=true, gallery=false, sidebar=false, hidden=false, smooth=true;
     bool loop=true, shuffle=false, expand=true, wheel=true, remember=true;
     int seconds=5, transparent=1;
     Text background="#101318", matte="#ffffff";
     std::vector<Text> recent, favourites;
-    std::vector<Text> tools={"open","previous","next","out","in","normal","fit",
+    std::vector<Text> tools={"previous","next","out","in","normal","fit",
                              "left","right","fullscreen","slides","gallery","sidebar"};
     void load();
     void store() const;
@@ -52,7 +53,14 @@ struct Viewer {
     std::map<Path,Thumb> thumbs;
     std::future<ThumbResult> pending;
     uint64_t epoch=0;
+    std::future<Paths> neighbours;
+    std::shared_ptr<std::atomic_bool> cancelScan;
+    bool scanPending=false;
+    Paths candidates;
+    void cancelFolder();
+    void scanFolder();
     Viewer();
+    ~Viewer() {cancelFolder();}
     void run();
     void update();
     void message(const Text &title,const Text &body) {ask(window,title,body);paint=true;}

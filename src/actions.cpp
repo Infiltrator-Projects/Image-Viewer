@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "viewer.hpp"
 #include <random>
+#include <iterator>
 namespace {
 int64_t frameDelay(uint64_t duration) {
     // A manually started, untimed sequence should still be readable.
@@ -35,39 +36,87 @@ void Viewer::request(bool directory) {
     auto p=requestFile(window,directory?IFR_FOLDER:IFR_OPEN,directory?"Open folder":"Open image",start,!directory);
     if(!p.empty()) open({p});
 }
-void Viewer::open(Paths selection) {
-    if (selection.empty() || !leave()) return;
-    ImageProviders providers;
-    if (providers.empty()) throw std::runtime_error("No image providers are installed.");
-    Paths list;
-    const bool selected=selection.size()>1;
-    Path target;
-    for (auto &file:selection) {
-        file=fs::absolute(file);
-        if (fs::is_directory(file)) {
-            auto entries=pictures_in(providers,file,prefs.hidden);
-            list.insert(list.end(),entries.begin(),entries.end());
-        } else if (!selected) {
-            target=file;
-            try { list=pictures_in(providers,file.parent_path(),prefs.hidden); }
-            catch (const std::system_error &) { list.clear(); }
-            if (std::find(list.begin(),list.end(),file)==list.end()) list.insert(list.begin(),file);
-        } else if (providers.accepts(file)) list.push_back(file);
+void Viewer::cancelFolder() {
+    if(cancelScan) cancelScan->store(true,std::memory_order_relaxed);
+    scanPending=false;
+    candidates.clear();
+}
+void Viewer::scanFolder() {
+    // A new drop cancels the old work. Never wait on the UI thread for an
+    // earlier directory walk or let it change the current document.
+    if(neighbours.valid()) {
+        if(neighbours.wait_for(std::chrono::milliseconds(0))!=std::future_status::ready) return;
+        auto found=neighbours.get();
+        if(!cancelScan->load() && !doc.empty() && !found.empty()) {
+            auto pos=std::find(found.begin(),found.end(),doc.path);
+            if(pos==found.end()) {found.insert(found.begin(),doc.path);index=0;}
+            else index=size_t(pos-found.begin());
+            paths=std::move(found);
+            first=0;anchor=index;marked.clear();
+            reveal();update();
+        }
+        cancelScan.reset();
     }
-    if (list.empty()) throw std::runtime_error("No installed provider recognises any pictures here.");
-    Document loaded;
-    size_t n=target.empty()?0:size_t(std::find(list.begin(),list.end(),target)-list.begin());
-    for (;;) {
-        try { loaded.open(providers,list[n]); break; }
-        catch (const std::runtime_error &) {
-            if (!target.empty() || list.size()==1) throw;
-            list.erase(list.begin());
+    if(!scanPending || doc.empty()) return;
+    scanPending=false;
+    cancelScan=std::make_shared<std::atomic_bool>(false);
+    neighbours=std::async(std::launch::async,[stop=cancelScan,current=doc.path,dir=folder,
+                          hidden=prefs.hidden,items=std::move(candidates)]() mutable -> Paths {
+        try {
+            if(items.empty()) items=folder_entries(dir,hidden,stop.get());
+            if(stop->load()) return {};
+            ImageProviders providers;
+            Paths result;
+            result.reserve(items.size());
+            for(auto &file:items) {
+                if(stop->load(std::memory_order_relaxed)) return {};
+                if(file==current || providers.accepts(file)) result.push_back(std::move(file));
+            }
+            return result;
+        } catch(const std::system_error &) {
+            // A file can be readable even when listing its parent is denied.
+            return {};
+        }
+    });
+}
+void Viewer::open(Paths selection) {
+    if(selection.empty() || !leave()) return;
+    ImageProviders providers;
+    if(providers.empty()) throw std::runtime_error("No image providers are installed.");
+    const bool multiple=selection.size()>1;
+    Paths list;
+    bool singleFile=false;
+    for(auto &file:selection) {
+        file=fs::absolute(file);
+        if(fs::is_directory(file)) {
+            auto entries=folder_entries(file,prefs.hidden);
+            list.insert(list.end(),std::make_move_iterator(entries.begin()),std::make_move_iterator(entries.end()));
+        } else {
+            singleFile=!multiple;
+            list.push_back(file);
         }
     }
-    paths=std::move(list);
-    index=n; first=0; fixedList=selected;
-    ++epoch; thumbs.clear();
+
+    Document loaded;
+    size_t firstImage=0;
+    for(;firstImage<list.size();++firstImage) {
+        try {loaded.open(providers,list[firstImage]);break;}
+        catch(const std::runtime_error &) {if(singleFile) throw;}
+    }
+    if(loaded.empty()) throw std::runtime_error("No installed provider recognises any pictures here.");
+
+    cancelFolder();
+    paths={loaded.path};index=first=0;fixedList=multiple;
+    ++epoch;thumbs.clear();
     install(std::move(loaded));
+    // Display a named file immediately. When opening a folder or group,
+    // keep the existing natural order and skip any unreadable leading files.
+    if(singleFile) scanPending=true;
+    else if(firstImage+1<list.size()) {
+        list.erase(list.begin(),list.begin()+firstImage);
+        candidates=std::move(list);
+        scanPending=true;
+    }
 }
 void Viewer::install(Document loaded) {
     doc=std::move(loaded);
@@ -122,6 +171,7 @@ void Viewer::reload(bool automatic) {
         auto here=std::find(fresh.begin(),fresh.end(),doc.path);
         if (here!=fresh.end()) { index=size_t(here-fresh.begin()); paths=std::move(fresh); }
     }
+    cancelFolder();
     ++epoch; thumbs.clear(); install(std::move(next));
 }
 void Viewer::schedule() { nextSlide=nowUs()+int64_t(prefs.seconds)*1000000; }
@@ -139,9 +189,10 @@ void Viewer::slideshow(bool enable) {
 void Viewer::tick() {
     Guard guard(busy);
     auto now=nowUs();
+    scanFolder();
     requestThumb();
     if (doc.empty()) return;
-    if (slides && !paused && now>=nextSlide) {
+    if (slides && !paused && now>=nextSlide && !scanPending && !neighbours.valid()) {
         schedule();
         if (prefs.shuffle && paths.size()>1)
             change((index+randomOther(paths.size()))%paths.size());

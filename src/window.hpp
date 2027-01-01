@@ -17,6 +17,7 @@ struct Event {
     int x=0,y=0;
     unsigned code=0,state=0,time=0;
     Text data;
+    Paths dropped;
     bool has(Modifier bit) const { return state&bit; }
     char letter() const { return code<128?char(std::tolower(int(code))):0; }
 };
@@ -30,7 +31,9 @@ class Display {
     Bytes clipboard;
     struct Transfer { Id client,property; size_t position; int64_t until; };
     std::vector<Transfer> transfers;
-    Id dragSource=0,owner=0;
+    Id dragSource=0,dragFormat=0,owner=0;
+    void enterDrag(const Bytes &);
+    void finishDrag(Id,bool);
     uint16_t sequence=0;
     Id allocate();
     void connectLocal();

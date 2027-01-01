@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "viewer.hpp"
 const Action actions[]={
-    {"open","_Open…","<Primary>o","tool"},
+    {"open","_Open…","<Primary>o",""},
     {"with","Open _With…","","tool"},
     {"save","_Save","<Primary>s","tool"},
     {"saveas","Save _As…","<Primary><Shift>s","tool"},
@@ -219,10 +219,10 @@ void Viewer::draw() {
             for(auto &id:prefs.tools) {
                 --remaining;
                 if(id=="gallery" && remaining<=2) x=std::max(x,c.w-int(remaining+1)*39-9);
-                const auto standard=Settings{}.tools;
+                static const auto standard=Settings{}.tools;
                 bool symbol=std::find(standard.begin(),standard.end(),id)!=standard.end();
                 Text name=pretty(action(id));
-                int w=symbol?(id=="open"?77:38):widthOf(name,13)+22;
+                int w=symbol?38:widthOf(name,13)+22;
                 if(x+w>c.w-(remaining?40:2)) {
                     Box b{c.w-37,y+4,32,34};c.text(b,"…",ink,18,0);buttons.emplace_back(b,"overflow");break;
                 }
@@ -230,8 +230,7 @@ void Viewer::draw() {
                 Colour col=allowed(id)?ink:muted;
                 if(active(id) || hover==id) c.round(b,6,active(id)?selected:edge);
                 if(symbol) c.icon({x,y+4,38,34},id,col);
-                if(id=="open") c.text({x+33,y+4,w-33,34},"Open",ink,13);
-                else if(!symbol) c.text(b,name,col,13,0);
+                else c.text(b,name,col,13,0);
                 x+=w+1;
             }
             y+=42;
@@ -246,15 +245,7 @@ void Viewer::draw() {
         int sw=std::min(260,c.w/2);canvas.w-=sw;side={canvas.w,y,sw,canvas.h};
     }
     c.fill(canvas,fullscreen?0:parseColour(prefs.background,0x11151a));
-    if(doc.empty()) {
-        int mid=y+canvas.h/2;
-        c.brand(c.w/2-34,mid-102,68);
-        c.text({0,mid-22,c.w,42},"Open a picture",ink,24,0);
-        c.text({0,mid+22,c.w,28},"Drop pictures or a folder here, or press Ctrl+O",faint,14,0);
-        Box b{c.w/2-72,mid+68,144,36};
-        c.round(b,6,hover=="open"?0x1788b9:0x0c698e);
-        c.text(b,"Open image",ink,14,0);buttons.emplace_back(b,"open");
-    } else {
+    if(!doc.empty()) {
         double s=scale();
         auto &im=doc.image;
         double mx=std::max(0.,(im.cols*s-canvas.w)/2),my=std::max(0.,(im.rows*s-canvas.h)/2);
@@ -408,12 +399,8 @@ void Viewer::handle(const Event &e) {
         return;
     }
     if(e.kind==Event::drop) {
-        std::istringstream data(e.data);Text line;Paths files;
-        while(std::getline(data,line)) {
-            if(!line.empty() && line.back()=='\r') line.pop_back();
-            Path p=fromUri(line);if(!p.empty()) files.push_back(p);
-        }
-        switchMenu("");open(std::move(files));return;
+        dragging=false;lastClick=0;hover.clear();tip.clear();hintTime=0;
+        switchMenu("");open(e.dropped);return;
     }
     if(e.kind!=Event::button && e.kind!=Event::motion) return;
     bool wheel=e.kind==Event::button && (e.code==4 || e.code==5);

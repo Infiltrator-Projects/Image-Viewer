@@ -1,6 +1,6 @@
 # Image Viewer
 
-Open Image Viewer from Graphics, the file manager, or the Open button. The application uses a local X11 or XWayland display. Its File, Edit, View, Go and Help menus and right-click actions are drawn by the viewer.
+Launch Image Viewer from Graphics or the file manager. Choose File → Open, press Ctrl+O or drop pictures or a folder anywhere on the viewer. The viewer displays the selected picture while it finds neighbouring pictures in the background. The application uses a local X11 or XWayland display. Its File, Edit, View, Go and Help menus and right-click actions are drawn by the viewer.
 
 FileRequester 0.1.4 supplies the graphical Open, Select Folder and Save As windows. The viewer passes file recognition and preview pixels from installed Infiltrator image providers. Double-click a folder to browse it or choose Select Folder to open its pictures. Choose Slideshow to play them.
 

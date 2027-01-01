@@ -48,6 +48,7 @@ bool Viewer::save(bool as) {
         index=size_t(it-paths.begin());
         if (it==paths.end()) paths.push_back(target);
     }
+    if(!same) cancelFolder();
     thumbs.erase(target); ++epoch;
     install(std::move(next));
     return true;
@@ -188,6 +189,7 @@ void Viewer::removeSelected(bool permanent) {
         recent.erase(std::remove(recent.begin(),recent.end(),path.string()),recent.end());
         thumbs.erase(path);
     }
+    cancelFolder();
     ++epoch; marked.clear();
     const auto at=std::find(paths.begin(),paths.end(),doc.path);
     if (at==paths.end()) {
