@@ -304,10 +304,9 @@ void Viewer::dispatch(const Text &id) {
         else if (id=="preferences") preferences();
         else if (id=="customise") editTools();
         else if (id=="help") help();
-        else if (id=="about") gtk_show_about_dialog(win(),"program-name","Infiltrator Image Viewer",
+        else if (id=="about") gtk_show_about_dialog(win(),"program-name","Image Viewer",
             "version",VIEWER_VERSION,"logo-icon-name","image-x-generic",
-            "comments","View pictures with the installed InfiltratorOS image providers.",
-            "license-type",GTK_LICENSE_GPL_3_0,nullptr);
+            "comments","View pictures with the installed image providers.",nullptr);
         else {
             if (id=="toolbar") prefs.toolbar=!prefs.toolbar;
             if (id=="status") prefs.status=!prefs.status;

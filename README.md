@@ -1,4 +1,4 @@
-# Infiltrator Image Viewer
+# Image Viewer
 
 Open a picture or a folder, drop files into the window, or run `/Programs/image-viewer` with local paths. A single picture opens with its neighbours in natural filename order. Pass multiple files for a specific selection. Use **Edit → Preferences → Choose default image formats** to select the types this account opens with the viewer. Installation leaves desktop defaults alone.
 

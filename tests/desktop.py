@@ -10,7 +10,7 @@ import time
 import gi
 gi.require_version("Gdk","3.0")
 gi.require_version("Gtk","3.0")
-from gi.repository import Gdk, Gtk
+from gi.repository import Gdk, Gio, Gtk
 Gtk.init([])
 
 evidence=Path(os.environ["RUNNER_TEMP"])/"viewer-checks"
@@ -52,6 +52,8 @@ with tempfile.TemporaryDirectory() as tmp:
     env=dict(os.environ,HOME=str(home),XDG_CONFIG_HOME=str(home/".config"),
              XDG_DATA_HOME=str(home/".local/share"),XDG_CACHE_HOME=str(home/".cache"),
              GSETTINGS_BACKEND="memory",LC_ALL="C.UTF-8")
+    launcher=Gio.DesktopAppInfo.new_from_filename("/usr/share/applications/image-viewer.desktop")
+    assert launcher and launcher.get_name()=="Image Viewer"
     photos=root/"photos"
     photos.mkdir()
     for ext in ("avif","bmp","gif","jpg","png","svg","tiff"):
@@ -78,6 +80,12 @@ with tempfile.TemporaryDirectory() as tmp:
                 print("Verified installed window pixels",ext,flush=True)
                 if ext!="png": continue
                 shot("picture")
+                key("alt+h","a")
+                focus("^About Image Viewer$")
+                shot("about")
+                key("Escape")
+                tool("windowfocus","--sync",w)
+                print("Verified Image Viewer in the launcher and About dialog",flush=True)
                 key("Right")
                 wait(lambda:"coast.svg" in tool("getwindowname",w),"next picture")
                 key("Left")

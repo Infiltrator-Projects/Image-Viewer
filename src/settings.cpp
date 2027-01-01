@@ -169,7 +169,7 @@ void Viewer::makeDefault(GtkWindow *parent) {
     auto *d=gtk_dialog_new_with_buttons("Default image viewer",parent,GTK_DIALOG_MODAL,
         "_Cancel",GTK_RESPONSE_CANCEL,"_Set defaults",GTK_RESPONSE_ACCEPT,nullptr);
     auto *contents=column(10); margin(contents,16);
-    pack(contents,gtk_label_new("Use Infiltrator Image Viewer for these file types in your account."));
+    pack(contents,gtk_label_new("Use Image Viewer for these file types in your account."));
     std::vector<GtkWidget *> checks;
     for (auto &[type,ext]:types) {
         auto *check=gtk_check_button_new_with_label((ext+"    ·    "+type).c_str());
