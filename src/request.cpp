@@ -24,12 +24,12 @@ int preview(void *context,const char *path,uint32_t edge,uint32_t *pixels,uint32
 Path requestFile(Window &parent,unsigned mode,const Text &title,const Path &directory,bool combined,const Text &suggested) {
     static std::shared_ptr<void> lib;
     if(!lib) {
-        void *module=dlopen(INFILTRATR_FILE_REQUESTER_PATH,RTLD_NOW|RTLD_LOCAL);
+        void *module=dlopen(INFILTRATR_ASL_PATH,RTLD_NOW|RTLD_LOCAL);
         if(module) lib.reset(module,dlclose);
     }
-    if(!lib) throw std::runtime_error("FileRequester could not be loaded.");
-    auto choose=reinterpret_cast<IfrDialogFnV1>(dlsym(lib.get(),INFILTRATR_FILE_DIALOG_SYMBOL));
-    if(!choose) throw std::runtime_error("FileRequester 0.1.4 or later is required.");
+    if(!lib) throw std::runtime_error("The file chooser (asl.so) could not be loaded.");
+    auto choose=reinterpret_cast<IfrDialogFnV1>(dlsym(lib.get(),INFILTRATR_ASL_SYMBOL));
+    if(!choose) throw std::runtime_error("The file chooser requires FileRequester 0.1.6 or later.");
     ImageProviders providers;
     bool images=mode==IFR_OPEN;
     IfrDialogV1 q{sizeof(q),combined?uint32_t(IFR_OPEN_OR_FOLDER):mode,parent.id,title.c_str(),
@@ -37,6 +37,6 @@ Path requestFile(Window &parent,unsigned mode,const Text &title,const Path &dire
     char path[4096]{};
     int result=choose(&q,path,sizeof(path));
     if(result==IFR_CANCELLED) return {};
-    if(result!=IFR_OK) throw std::runtime_error("FileRequester could not complete this selection.");
+    if(result!=IFR_OK) throw std::runtime_error("The file chooser could not complete this selection.");
     return path;
 }

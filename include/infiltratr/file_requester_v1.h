@@ -7,7 +7,8 @@
 extern "C" {
 #endif
 
-#define INFILTRATR_FILE_REQUESTER_PATH "/System/Libraries/FileRequester.so"
+#define INFILTRATR_ASL_PATH "/System/Libraries/asl.so"
+#define INFILTRATR_FILE_REQUESTER_PATH INFILTRATR_ASL_PATH
 #define INFILTRATR_FILE_REQUESTER_SYMBOL "infiltratr_file_requester_v1"
 
 enum { IFR_OPEN = 1, IFR_SAVE_AS, IFR_FOLDER, IFR_OPEN_OR_FOLDER };

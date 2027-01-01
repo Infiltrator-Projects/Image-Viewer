@@ -5,6 +5,7 @@
 #ifdef __cplusplus
 extern "C" {
 #endif
+#define INFILTRATR_ASL_SYMBOL "AslRequest"
 #define INFILTRATR_FILE_DIALOG_SYMBOL "infiltratr_file_dialog_v1"
 /* FileRequester draws and runs the window. A caller may provide filtering and
  * pixels, never controls or layout. The callbacks are serial and may run on a
@@ -24,6 +25,8 @@ typedef struct {
                    uint32_t *width, uint32_t *height);
 } IfrDialogV1;
 typedef int (*IfrDialogFnV1)(const IfrDialogV1 *, char *, size_t);
+/* Native Linux interface. Both functions take the same request and output buffer. */
+int AslRequest(const IfrDialogV1 *, char *, size_t);
 int infiltratr_file_dialog_v1(const IfrDialogV1 *, char *, size_t);
 #ifdef __cplusplus
 }
