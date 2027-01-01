@@ -126,13 +126,15 @@ with tempfile.TemporaryDirectory() as tmp:
                 key("ctrl+comma")
                 focus("^Preferences$")
                 shot("preferences")
-                key("alt+c")
+                key("alt+d")
                 focus("^Default image viewer$")
                 shot("defaults")
                 key("alt+s")
                 defaults=home/".config/mimeapps.list"
                 wait(lambda:defaults.exists() and "image/png=image-viewer.desktop" in defaults.read_text(),
                      "default application for installed PNG")
+                for m in ("jpeg","png","bmp","avif","svg+xml"):
+                    assert "image/"+m+"=image-viewer.desktop" in defaults.read_text(), defaults.read_text()
                 assert "image/gif=image-viewer.desktop" not in defaults.read_text()
                 print("Navigation, rotation, undo, redo, gallery, Save As, copy, properties, trash cancellation and desktop defaults passed",flush=True)
             except Exception:

@@ -60,6 +60,24 @@ void Viewer::magnify(double factor,double x,double y) {
     mode=Zoom::custom;
     updateZoom(); gtk_widget_queue_draw(canvas);
 }
+void Viewer::paintImage(cairo_t *cr,bool smooth) {
+    auto &im=doc.image;
+    auto *bits=premultiplied.empty()?im.pixels.data():premultiplied.data();
+    // Cairo has a dimension limit for a single surface. Draw long panoramas in strips.
+    for (int top=0;top<im.rows;top+=32000) for (int left=0;left<im.cols;left+=32000) {
+        int cw=std::min(32000,im.cols-left), ch=std::min(32000,im.rows-top);
+        auto *surface=cairo_image_surface_create_for_data(
+            reinterpret_cast<unsigned char *>(bits+size_t(top)*im.cols+left),
+            CAIRO_FORMAT_ARGB32,cw,ch,im.cols*4);
+        cairo_set_source_surface(cr,surface,left,top);
+        auto *pattern=cairo_get_source(cr);
+        cairo_pattern_set_extend(pattern,CAIRO_EXTEND_PAD);
+        cairo_pattern_set_filter(pattern,smooth ? CAIRO_FILTER_GOOD:CAIRO_FILTER_NEAREST);
+        cairo_rectangle(cr,left,top,cw,ch); cairo_fill(cr);
+        cairo_surface_destroy(surface);
+    }
+}
+
 void Viewer::draw(cairo_t *cr) {
     colour(cr,fullscreen?"#000000":prefs.background);
     cairo_paint(cr);
@@ -80,20 +98,7 @@ void Viewer::draw(cairo_t *cr) {
         cairo_fill(cr);
     } else if (im.alpha && prefs.transparent==2) { colour(cr,prefs.matte); cairo_paint(cr); }
     cairo_translate(cr,x,y); cairo_scale(cr,s,s);
-    auto *bits=premultiplied.empty()?im.pixels.data():premultiplied.data();
-    // Cairo has a dimension limit for a single surface. Draw long panoramas in strips.
-    for (int top=0;top<im.rows;top+=32000) for (int left=0;left<im.cols;left+=32000) {
-        int cw=std::min(32000,im.cols-left), ch=std::min(32000,im.rows-top);
-        auto *surface=cairo_image_surface_create_for_data(
-            reinterpret_cast<unsigned char *>(bits+size_t(top)*im.cols+left),
-            CAIRO_FORMAT_ARGB32,cw,ch,im.cols*4);
-        cairo_set_source_surface(cr,surface,left,top);
-        auto *pattern=cairo_get_source(cr);
-        cairo_pattern_set_extend(pattern,CAIRO_EXTEND_PAD);
-        cairo_pattern_set_filter(pattern,prefs.smooth && s<=4 ? CAIRO_FILTER_GOOD:CAIRO_FILTER_NEAREST);
-        cairo_rectangle(cr,left,top,cw,ch); cairo_fill(cr);
-        cairo_surface_destroy(surface);
-    }
+    paintImage(cr,prefs.smooth && s<=4);
     cairo_restore(cr);
     if (slides && paused) {
         cairo_set_source_rgba(cr,0,0,0,.65); cairo_rectangle(cr,18,18,76,30); cairo_fill(cr);

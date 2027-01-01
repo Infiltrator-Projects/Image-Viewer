@@ -277,13 +277,9 @@ void Viewer::print() {
         const double w=gtk_print_context_get_width(ctx);
         const double h=gtk_print_context_get_height(ctx);
         const double s=std::min(w/im.cols,h/im.rows);
-        auto *bits=v->premultiplied.empty()?im.pixels.data():v->premultiplied.data();
-        auto *page=cairo_image_surface_create_for_data(reinterpret_cast<unsigned char *>(bits),
-                         CAIRO_FORMAT_ARGB32,im.cols,im.rows,im.cols*4);
         cairo_translate(cr,(w-s*im.cols)/2,(h-s*im.rows)/2);
         cairo_scale(cr,s,s);
-        cairo_set_source_surface(cr,page,0,0);
-        cairo_paint(cr); cairo_surface_destroy(page);
+        v->paintImage(cr,true);
     }),this);
     GError *error=nullptr;
     auto result=gtk_print_operation_run(job,GTK_PRINT_OPERATION_ACTION_PRINT_DIALOG,win(),&error);

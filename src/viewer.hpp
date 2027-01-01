@@ -101,6 +101,7 @@ struct Viewer {
     bool allowed(const Text &id) const;
     bool key(GdkEventKey *event);
     bool pointer(GdkEvent *event);
+    void paintImage(cairo_t *cr, bool smooth);
     void draw(cairo_t *cr);
     void drawStrip(cairo_t *cr);
     void requestThumb();
@@ -122,7 +123,7 @@ struct Viewer {
     void print();
     void preferences();
     void editTools();
-    void makeDefault();
+    void makeDefault(GtkWindow *parent);
     void openWith();
     void showFolder();
     void background();

@@ -144,7 +144,7 @@ void Viewer::info() {
     gtk_widget_show_all(d); gtk_dialog_run(GTK_DIALOG(d)); gtk_widget_destroy(d);
 }
 
-void Viewer::makeDefault() {
+void Viewer::makeDefault(GtkWindow *parent) {
     const auto extensions=ImageProviders().extensions();
     if (extensions.empty()) throw std::runtime_error("Install an image provider before choosing default formats.");
     GList *apps=g_app_info_get_all();
@@ -166,7 +166,7 @@ void Viewer::makeDefault() {
         if (it==types.end()) types.emplace_back(mime,"."+ext);
         else it->second+=", ."+ext;
     }
-    auto *d=gtk_dialog_new_with_buttons("Default image viewer",win(),GTK_DIALOG_MODAL,
+    auto *d=gtk_dialog_new_with_buttons("Default image viewer",parent,GTK_DIALOG_MODAL,
         "_Cancel",GTK_RESPONSE_CANCEL,"_Set defaults",GTK_RESPONSE_ACCEPT,nullptr);
     auto *contents=column(10); margin(contents,16);
     pack(contents,gtk_label_new("Use Infiltrator Image Viewer for these file types in your account."));
@@ -213,9 +213,9 @@ void Viewer::preferences() {
     }
     auto *interval=pairRow(box,"Seconds per picture",gtk_spin_button_new_with_range(1,100,1));
     gtk_spin_button_set_value(GTK_SPIN_BUTTON(interval),prefs.seconds);
-    auto *defaults=gtk_button_new_with_mnemonic("_Choose default image formats…");
-    g_signal_connect_swapped(defaults,"clicked",G_CALLBACK(+[](Viewer *v){
-        try { v->makeDefault(); } catch (const std::exception &e) { v->message("Desktop defaults",e.what()); }
+    auto *defaults=gtk_button_new_with_mnemonic("Choose _default image formats…");
+    g_signal_connect(defaults,"clicked",G_CALLBACK(+[](GtkWidget *button,Viewer *v){
+        try { v->makeDefault(GTK_WINDOW(gtk_widget_get_toplevel(button))); } catch (const std::exception &e) { v->message("Desktop defaults",e.what()); }
     }),this);
     pack(box,defaults);
     auto *clear=gtk_button_new_with_label("Clear recent pictures");
