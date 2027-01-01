@@ -36,7 +36,7 @@ elif [[ -n $output ]]; then
 fi
 admin=()
 if ((EUID != 0 && !build_only)); then admin=(sudo --); fi
-required=(git make g++ dpkg dpkg-deb)
+required=(git make g++ gcc dpkg dpkg-deb)
 if ((!build_only)); then required+=(nm sha256sum curl); fi
 missing=()
 for tool in "${required[@]}"; do command -v "$tool" >/dev/null || missing+=("$tool"); done
@@ -65,19 +65,24 @@ fi
 # The OS queues FileRequester separately. Only standalone installs get here.
 requester=/System/Libraries/FileRequester.so
 has_requester() {
-    [[ -f "$requester" && -r "$requester" && -s "$requester" ]] &&
+    local installed
+    installed=$(dpkg-query -W -f='${Version}' infiltrator-file-requester 2>/dev/null) &&
+        dpkg --compare-versions "$installed" ge 0.1.5 &&
+        [[ -s "$requester" && -s /System/Libraries/intuition.so && -s /System/Libraries/gadtools.so ]] &&
         nm -D --defined-only --format=posix "$requester" 2>/dev/null |
         grep -E '^infiltratr_file_dialog_v1 T ' >/dev/null
 }
 if ! has_requester; then
-    if [[ -L $requester ]] || { [[ -e $requester ]] && ! dpkg-query -S "$requester" 2>/dev/null | grep -Fxq 'infiltrator-file-requester: /System/Libraries/FileRequester.so'; }; then
-        echo 'An unmanaged FileRequester is installed. Leaving it unchanged.' >&2
-        exit 1
-    fi
-    run="$work/file-requester-0.1.4-native-installer.run"
-    sha=36a3478b369c1c13893ad459e7a2f055a21d526c7f57723be30c46c13455735e
+    for library in "$requester" /System/Libraries/intuition.so /System/Libraries/gadtools.so; do
+        if [[ -L $library ]] || { [[ -e $library ]] && ! dpkg-query -S "$library" 2>/dev/null | grep -Fxq "infiltrator-file-requester: $library"; }; then
+            echo "Unmanaged library at $library. Leaving it unchanged." >&2
+            exit 1
+        fi
+    done
+    run="$work/file-requester-0.1.5-native-installer.run"
+    sha=6dc5f723292f546eab1c2c0c45327b8ffff4b71a8c52dbe7497257dcd2d57be1
     curl --proto '=https' --proto-redir '=https' --retry 3 --max-time 90 -fsSL \
-        "https://github.com/Infiltrator-Projects/FileRequester/releases/download/v0.1.4/${run##*/}" -o "$run"
+        "https://github.com/Infiltrator-Projects/FileRequester/releases/download/v0.1.5/${run##*/}" -o "$run"
     printf '%s  %s\n' "$sha" "$run" | sha256sum --check
     bash "$run" --profile "$profile" --jobs "$jobs"
     has_requester || { echo 'FileRequester did not install the shared chooser.' >&2; exit 1; }

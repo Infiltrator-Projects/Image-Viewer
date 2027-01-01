@@ -31,7 +31,7 @@ if gh release view "$tag" --json isDraft > /dev/null 2>&1; then
 else
     gh release create "$tag" "dist/$run" "dist/$deb" --target "$GITHUB_SHA" --draft \
         --title "Image Viewer $version" \
-        --notes 'File → Open and Ctrl+O use the shared chooser. The toolbar and canvas no longer have duplicate Open buttons. Drop local pictures or folders anywhere on the viewer. Neighbouring pictures are identified in the background.'
+        --notes 'Image Viewer now uses our GadTools and Intuition libraries for menus, toolbar controls, windows, drawing and dialogs. FileRequester 0.1.5 installs both shared libraries and supplies the file chooser. Open pictures from File → Open, Ctrl+O or drag and drop.'
 fi
 verify draft
 gh release edit "$tag" --draft=false --latest

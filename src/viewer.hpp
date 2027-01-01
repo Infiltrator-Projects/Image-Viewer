@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
 #include "dialog.hpp"
+#include <infiltratr/gadtools/menus.hpp>
 #include <atomic>
 struct Settings {
     bool toolbar=true, status=true, gallery=false, sidebar=false, hidden=false, smooth=true;
@@ -24,15 +25,17 @@ Text pretty(const Action &a);
 Text hotkey(const Action &a);
 Path configRoot();
 void atomicText(const Path &path,const Text &value);
+void viewerLogo(Canvas &,int,int,int);
 struct Viewer {
-    desktop::Display displayServer;
+    desktop::Display displayServer{{"image-viewer","ImageViewer",viewerLogo}};
     Window window{displayServer,"Image Viewer",912,640};
     Box canvas,strip,side;
-    std::vector<std::pair<Box,Text>> buttons;
-    std::map<Text,int> menuStart;
-    Text menu,hover,description,position,zoom,tip;
-    Box menuBox;
-    int menuRow=-1,sideOffset=0,menuOffset=0;
+    MenuStrip menus;
+    ToolBar toolbar;
+    Text hover,description,position,zoom,tip;
+    Strings recentMenu,savedMenu,toolMenu;
+    int menuWidth=0,menuHeight=0,sideOffset=0;
+    bool menuFullscreen=false;
     int clickX=0,clickY=0;
     unsigned lastClick=0;
     int64_t hintTime=0;
@@ -81,10 +84,10 @@ struct Viewer {
     void handle(const Event &e);
     void key(const Event &e);
     void draw();
-    void drawMenu(Canvas &c);
-    void switchMenu(Text target,int x=0,int y=0);
-    Strings entries() const;
-    void execute(Text command);
+    void syncMenus();
+    bool menuEvent(const Event &);
+    void popup(const Text &,int,int);
+    void dismissMenus();
     void requestThumb();
     size_t capacity() const;
     void select(size_t which,unsigned state);

@@ -123,12 +123,12 @@ void Viewer::print() {
     try {destinations=printers();} catch(const std::exception &error) {d.status=error.what();}
     if(destinations.empty() && d.status.empty()) d.status="No printers are configured.";
     destinations.push_back("Print to PDF");
-    int printer=d.add({Field::select,"Printer","",false,0,destinations});
-    int paper=d.add({Field::select,"Paper size","",false,0,{"A4","Letter","A5","A3"}});
-    int orientation=d.add({Field::select,"Orientation","",false,0,{"Automatic","Portrait","Landscape"}});
-    int margin=d.add({Field::select,"Margins","",false,0,{"12.7 mm","6.35 mm","None"}});
-    int copies=d.add({Field::input,"Copies","1"});
-    d.add({Field::note,"","Fit the current picture to one page."});
+    int printer=CreateGadgetA(d,{Field::select,"Printer","",false,0,destinations});
+    int paper=CreateGadgetA(d,{Field::select,"Paper size","",false,0,{"A4","Letter","A5","A3"}});
+    int orientation=CreateGadgetA(d,{Field::select,"Orientation","",false,0,{"Automatic","Portrait","Landscape"}});
+    int margin=CreateGadgetA(d,{Field::select,"Margins","",false,0,{"12.7 mm","6.35 mm","None"}});
+    int copies=CreateGadgetA(d,{Field::input,"Copies","1"});
+    CreateGadgetA(d,{Field::note,"","Fit the current picture to one page."});
     d.def=1;
     if(d.run()!=1) return;
     int count=number(d.fields[copies].value,0);

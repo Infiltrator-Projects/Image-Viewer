@@ -55,7 +55,6 @@ const Action &action(const Text &id) {
 }
 
 namespace {
-const std::vector<Text> tops={"File","Edit","View","Go","Help"};
 const std::map<Text,Strings> groups={
     {"File",{"open","with","recent","saved","-","save","saveas","print","-","wallpaper","location","properties","bookmark","-","close"}},
     {"Edit",{"undo","redo","-","copy","all","-","horizontal","vertical","left","right","-","trash","delete","-","customise","preferences"}},
@@ -65,16 +64,7 @@ const std::map<Text,Strings> groups={
     {"Context",{"previous","next","-","with","location","wallpaper","properties","-","copy","saveas","print","-",
                 "left","right","fit","normal","fullscreen","-","trash"}}
 };
-Text labelFor(const Text &id) {
-    if(id=="recent") return "Open _Recent";
-    if(id=="saved") return "Fa_vourites";
-    if(id=="empty") return "No pictures";
-    if(id=="-" || id.empty()) return "";
-    if(id.front()=='@') return id.substr(1);
-    return action(id).title;
-}
 constexpr int tile=108;
-int rowHeight(const Text &id) {return id=="-"?7:26;}
 }
 Text pretty(const Action &a) {return withoutKey(a.title);}
 Text hotkey(const Action &a) {
@@ -85,55 +75,79 @@ Text hotkey(const Action &a) {
     if(s.size() && (s.size()==1 || s[s.size()-2]=='+')) s.back()=std::toupper(uint8_t(s.back()));
     return s;
 }
-Strings Viewer::entries() const {
-    if(menu.empty()) return {};
-    if(menu=="recent" || menu=="saved") {
-        Strings result;
-        for(auto &p:menu=="recent"?prefs.recent:prefs.favourites) result.push_back("@"+p);
-        if(result.empty()) result.push_back("empty");
-        return result;
+void viewerLogo(Canvas &canvas,int x,int y,int size) {
+    canvas.round({x,y,size,size},size/5,0x105976);
+    double d=size/48.;
+    auto l=[&](int a,int b,int u,int v,Colour c){canvas.line(x+a*d,y+b*d,x+u*d,y+v*d,c,3*d);};
+    canvas.line(x+16*d,y+15*d,x+16*d,y+15*d,0xffc960,7*d);
+    l(6,33,17,22,0x70ebc9); l(17,22,27,32,0x70ebc9);
+    l(15,36,32,17,ink); l(32,17,42,29,ink);
+}
+
+void Viewer::syncMenus() {
+    if(menuWidth!=window.w || menuHeight!=window.h || menuFullscreen!=fullscreen ||
+       recentMenu!=prefs.recent || savedMenu!=prefs.favourites || toolMenu!=prefs.tools) {
+        std::vector<MenuGroup> definitions;
+        auto group=[&](const Text &name,const Strings &items) {
+            MenuGroup menu{name,{}};
+            for(auto &id:items) {
+                if(id=="-") menu.entries.emplace_back("-");
+                else if(id=="recent") menu.entries.emplace_back(id,"Open _Recent","","recent");
+                else if(id=="saved") menu.entries.emplace_back(id,"Fa_vourites","","saved");
+                else {
+                    const auto &a=action(id);
+                    menu.entries.emplace_back(id,a.title,hotkey(a));
+                }
+            }
+            definitions.push_back(std::move(menu));
+        };
+        int32_t count=0;
+        const auto *standard=infiltratr_gadtools_v1()->defaults(&count);
+        for(int i=0;i<count;++i) {
+            Text title=standard[i].title;
+            group(title,groups.at(title));
+        }
+        group("Context",groups.at("Context"));
+        auto files=[&](const Text &name,const Strings &paths) {
+            MenuGroup menu{name,{}};
+            for(auto &path:paths) {
+                if(path.empty()) continue;
+                menu.entries.emplace_back("@"+path,path,"","",true);
+                if(menu.entries.size()==IF_MENU_ITEM_LIMIT) break;
+            }
+            if(menu.entries.empty()) menu.entries.emplace_back("empty","No pictures");
+            definitions.push_back(std::move(menu));
+        };
+        files("recent",prefs.recent);
+        files("saved",prefs.favourites);
+        group("overflow",prefs.tools);
+        if(!CreateMenusA(menus,std::move(definitions),fullscreen?0:count,window.w,window.h,292))
+            return;
+        recentMenu=prefs.recent;savedMenu=prefs.favourites;toolMenu=prefs.tools;
+        menuWidth=window.w;menuHeight=window.h;menuFullscreen=fullscreen;
     }
-    if(menu=="overflow") return prefs.tools;
-    return groups.at(menu);
+    menus.update([this](const Text &id) {return id!="empty" && (id.front()=='@' || allowed(id));},
+                 [this](const Text &id) {return active(id);});
 }
-void Viewer::switchMenu(Text target,int x,int y) {
-    menu=std::move(target);menuRow=-1;menuOffset=0;paint=true;tip.clear();
-    menuBox={std::clamp(x,1,std::max(1,window.w-293)),y,292,0};
-    for(auto &id:entries()) menuBox.h+=rowHeight(id);
-    menuBox.h=std::min(menuBox.h+8,window.h-4);
-    menuBox.y=std::clamp(y,1,std::max(1,window.h-menuBox.h-2));
+void Viewer::dismissMenus() {
+    menus.dismiss();tip.clear();hintTime=0;paint=true;
 }
-void Viewer::execute(Text id) {
-    if(id=="recent" || id=="saved") {switchMenu(id,menuBox.x,menuBox.y);return;}
-    switchMenu("");
-    if(id.empty() || id=="-" || id=="empty") return;
-    if(id.front()=='@') {open({id.substr(1)});return;}
-    dispatch(id);
+void Viewer::popup(const Text &name,int x,int y) {
+    syncMenus();
+    menus.popup(name,x,y);tip.clear();hintTime=0;paint=true;
 }
-void Viewer::drawMenu(Canvas &c) {
-    if(menu.empty()) return;
-    auto items=entries();
-    auto old=c.clip;
-    c.round({menuBox.x+2,menuBox.y+4,menuBox.w,menuBox.h},6,0x101215);
-    c.round(menuBox,6,edge);c.round(menuBox.inset(1),5,panel);
-    c.clip=menuBox.inset(2);
-    int y=menuBox.y+4;
-    for(int i=menuOffset;i<int(items.size()) && y<menuBox.bottom();++i) {
-        auto &id=items[i];
-        int h=rowHeight(id);
-        Box r{menuBox.x+4,y,menuBox.w-8,h}; y+=h;
-        if(id=="-") {c.fill({r.x+8,r.y+3,r.w-16,1},edge);continue;}
-        bool branch=id=="recent" || id=="saved";
-        bool file=id.front()=='@';
-        bool on=file || branch || (id!="empty" && allowed(id));
-        if(i==menuRow && on) c.round(r,4,selected);
-        Text key=branch?"›":file || id=="empty"?"":hotkey(action(id));
-        Text name=file?labelFor(id):withoutKey(labelFor(id));
-        c.text({r.x+24,r.y,r.w-37-widthOf(key,12),h},name,on?ink:muted,13);
-        c.text({r.x+5,r.y,r.w-13,h},key,on?faint:muted,12,1);
-        if(active(id)) c.icon({r.x,r.y,24,h},"check",accent);
+bool Viewer::menuEvent(const Event &e) {
+    Text id;
+    unsigned result=menus.handle(e,id);
+    if(result&IF_MENU_REPAINT) paint=true;
+    if(!(result&IF_MENU_CONSUMED)) return false;
+    if(!tip.empty() || !hover.empty()) paint=true;
+    tip.clear();hover.clear();hintTime=0;
+    if((result&IF_MENU_COMMAND) && !id.empty()) {
+        if(id.front()=='@') open({id.substr(1)});
+        else dispatch(id);
     }
-    c.clip=old;
+    return true;
 }
 Viewer::Viewer() {prefs.load();update();}
 void Viewer::refreshFrame(bool reset) {
@@ -201,40 +215,21 @@ void Viewer::select(size_t i,unsigned state) {
     update();
 }
 void Viewer::draw() {
-    Canvas c(window.w,window.h);c.fill(c.clip,panel);
-    buttons.clear();
-    int y=0;
-    if(!fullscreen) {
-        int x=6;
-        for(auto &name:tops) {
-            Box b{x,0,widthOf(name,13)+21,28}; menuStart[name]=x;
-            if(menu==name || hover==name) c.round(b.inset(2),5,raised);
-            c.text(b,name,ink,13,0);
-            buttons.emplace_back(b,name);x+=b.w;
+    auto c=BeginRefresh(window);c.fill(c.clip,panel);
+    syncMenus();
+    toolbar.clear();
+    int y=menus.barHeight();
+    if(!fullscreen && prefs.toolbar) {
+        std::vector<ToolButton> tools;
+        static const auto standard=Settings{}.tools;
+        int alignRight=-1;
+        for(auto &id:prefs.tools) {
+            if(id=="gallery" && prefs.tools.size()-tools.size()<=3) alignRight=int(tools.size());
+            bool symbol=std::find(standard.begin(),standard.end(),id)!=standard.end();
+            tools.push_back({id,pretty(action(id)),symbol,allowed(id),active(id)});
         }
-        y=28;
-        if(prefs.toolbar) {
-            c.fill({0,y,c.w,42},raised);x=8;
-            size_t remaining=prefs.tools.size();
-            for(auto &id:prefs.tools) {
-                --remaining;
-                if(id=="gallery" && remaining<=2) x=std::max(x,c.w-int(remaining+1)*39-9);
-                static const auto standard=Settings{}.tools;
-                bool symbol=std::find(standard.begin(),standard.end(),id)!=standard.end();
-                Text name=pretty(action(id));
-                int w=symbol?38:widthOf(name,13)+22;
-                if(x+w>c.w-(remaining?40:2)) {
-                    Box b{c.w-37,y+4,32,34};c.text(b,"…",ink,18,0);buttons.emplace_back(b,"overflow");break;
-                }
-                Box b{x,y+4,w,34};buttons.emplace_back(b,id);
-                Colour col=allowed(id)?ink:muted;
-                if(active(id) || hover==id) c.round(b,6,active(id)?selected:edge);
-                if(symbol) c.icon({x,y+4,38,34},id,col);
-                else c.text(b,name,col,13,0);
-                x+=w+1;
-            }
-            y+=42;
-        }
+        toolbar.draw(c,y,tools,hover,alignRight);
+        y+=42;
     }
     int bottom=c.h;
     if(!doc.empty() && prefs.status && !fullscreen) bottom-=30;
@@ -250,15 +245,15 @@ void Viewer::draw() {
         auto &im=doc.image;
         double mx=std::max(0.,(im.cols*s-canvas.w)/2),my=std::max(0.,(im.rows*s-canvas.h)/2);
         dx=std::clamp(dx,-mx,mx);dy=std::clamp(dy,-my,my);
-        c.image(canvas,im,s,dx,dy,prefs.smooth,prefs.transparent,parseColour(prefs.matte,0xffffff));
-        if(slides && paused) {c.round({14,14,92,34},5,panel);c.text({14,14,92,34},"Paused",ink,14,0);}
+        DrawImage(c,canvas,im,s,dx,dy,prefs.smooth,prefs.transparent,parseColour(prefs.matte,0xffffff));
+        if(slides && paused) {c.round({14,14,92,34},5,panel);PrintIText(c,{14,14,92,34},"Paused",ink,14,0);}
         if(side.w) {
             auto clip=c.clip;c.clip=side;c.fill(side,panel);
             int top=side.y+10-sideOffset;
             for(auto &field:properties()) {
-                c.text({side.x+14,top,side.w-28,20},field.first,accent,12);top+=21;
+                PrintIText(c,{side.x+14,top,side.w-28,20},field.first,accent,12);top+=21;
                 for(auto &value:wrap(field.second,side.w-28,13)) {
-                    c.text({side.x+14,top,side.w-28,19},value,ink,13);top+=19;
+                    PrintIText(c,{side.x+14,top,side.w-28,19},value,ink,13);top+=19;
                 }
                 top+=10;
             }
@@ -276,25 +271,25 @@ void Viewer::draw() {
                 auto p=thumbs.find(paths[i]);
                 if(p!=thumbs.end() && p->second) {
                     auto &pic=*p->second;
-                    c.image({x+5,t+7,tile-10,53},pic,std::min(94./pic.cols,53./pic.rows));
+                    DrawImage(c,{x+5,t+7,tile-10,53},pic,std::min(94./pic.cols,53./pic.rows));
                 }
-                c.text({x+6,t+60,tile-12,21},display(paths[i].filename()),ink,12,0);
+                PrintIText(c,{x+6,t+60,tile-12,21},display(paths[i].filename()),ink,12,0);
             }
         }
         if(prefs.status && !fullscreen) {
             Text value=s<.01?"<1%":std::to_string(std::lround(s*100))+"%";
             if(mode==Zoom::fit) value="Fit  ·  "+value;
-            c.text({13,c.h-30,c.w-26,30},position+"    "+description,faint,13);
+            PrintIText(c,{13,c.h-30,c.w-26,30},position+"    "+description,faint,13);
             c.fill({c.w-120,c.h-30,120,30},panel);
-            c.text({c.w-120,c.h-30,108,30},value,ink,13,1);
+            PrintIText(c,{c.w-120,c.h-30,108,30},value,ink,13,1);
         }
     }
-    if(!tip.empty() && menu.empty()) {
-        int width=widthOf(tip,13)+22;
+    if(!tip.empty() && !menus.open()) {
+        int width=IntuiTextLength(tip,13)+22;
         Box b{std::clamp(int(lastX)-8,3,std::max(3,c.w-width-4)),74,width,29};
-        c.round(b,4,panel);c.text(b,tip,ink,13,0);
+        c.round(b,4,panel);PrintIText(c,b,tip,ink,13,0);
     }
-    drawMenu(c);window.paint(c);paint=false;
+    menus.paint(c);EndRefresh(window,c);paint=false;
 }
 
 void Viewer::key(const Event &e) {
@@ -302,41 +297,10 @@ void Viewer::key(const Event &e) {
     auto c=e.letter();
     auto n=e.code;
     bool ctrl=e.has(k::ctrl),alt=e.has(k::alt),shift=e.has(k::shift);
-    if(alt && !ctrl) {
-        for(auto &name:tops) if(c==std::tolower(name[0])) {
-            switchMenu(name,menuStart[name],28);menuRow=0;return;
-        }
-        if(n==k::enter) {execute("properties");return;}
-    }
-    if(!menu.empty()) {
-        auto rows=entries();
-        int count=int(rows.size());
-        if(n==k::escape) {switchMenu("");return;}
-        if(n==k::right && menuRow>=0 && (rows.at(menuRow)=="recent" || rows.at(menuRow)=="saved")) {
-            execute(rows[menuRow]);menuRow=0;return;
-        }
-        if(n==k::left && (menu=="recent" || menu=="saved")) {switchMenu("File",menuStart["File"],28);return;}
-        if(n==k::left || n==k::right) {
-            int i=int(std::find(tops.begin(),tops.end(),menu)-tops.begin());
-            auto &name=tops[(i+(n==k::left?4:1))%5];switchMenu(name,menuStart[name],28);menuRow=0;return;
-        }
-        if(n==k::down || n==k::up || n==k::home || n==k::end) {
-            if(!count) return;
-            int d=(n==k::down || n==k::home)?1:-1;
-            if(n==k::home || n==k::end || menuRow<0) menuRow=d>0?-1:0;
-            do {menuRow=(menuRow+count+d)%count;} while(rows[menuRow]=="-");
-            int fitRows=std::max(1,(menuBox.h-8)/26);
-            menuOffset=std::clamp(menuOffset,std::max(0,menuRow-fitRows+1),menuRow);
-            paint=true;return;
-        }
-        if((n==k::enter || c==' ') && menuRow>=0 && menuRow<count) {execute(rows[menuRow]);return;}
-        if(!ctrl && c) for(auto &id:rows) {
-            if(id.front()!='@' && shortcut(labelFor(id))==c) {execute(id);return;}
-        }
-        if(!ctrl) return;
-        switchMenu("");
-    }
-    if(n==k::menu || (n==k::f9+1 && shift)) {switchMenu("Context",int(lastX),int(lastY));return;}
+    if(alt && !ctrl && n==k::enter) {dismissMenus();dispatch("properties");return;}
+    if(ctrl && menus.open()) dismissMenus();
+    if(menuEvent(e)) return;
+    if(n==k::menu || (n==k::f9+1 && shift)) {popup("Context",int(lastX),int(lastY));return;}
     if(alt) {
         if(n==k::home || n==k::end) dispatch(n==k::home?"first":"last");
         if(n==k::left) dx+=60;
@@ -389,18 +353,19 @@ void Viewer::key(const Event &e) {
 void Viewer::handle(const Event &e) {
     if(e.window!=window.id) return;
     if(e.kind==Event::close) {dispatch("close");return;}
-    if(window.resized(e)) {switchMenu("");reveal();return;}
+    if(window.resized(e)) {dismissMenus();reveal();return;}
     if(e.kind==Event::redraw) {paint=true;return;}
     if(e.kind==Event::release) {dragging=false;return;}
     if(e.kind==Event::key) {key(e);return;}
     if(e.kind==Event::blur || e.kind==Event::leave) {
         tip.clear();hover.clear();hintTime=0;paint=true;
-        if(e.kind==Event::blur) {switchMenu("");dragging=false;}
+        if(e.kind==Event::blur || !menus.open()) dismissMenus();
+        if(e.kind==Event::blur) dragging=false;
         return;
     }
     if(e.kind==Event::drop) {
         dragging=false;lastClick=0;hover.clear();tip.clear();hintTime=0;
-        switchMenu("");open(e.dropped);return;
+        dismissMenus();open(e.dropped);return;
     }
     if(e.kind!=Event::button && e.kind!=Event::motion) return;
     bool wheel=e.kind==Event::button && (e.code==4 || e.code==5);
@@ -409,35 +374,13 @@ void Viewer::handle(const Event &e) {
         dx+=e.x-lastX;dy+=e.y-lastY;lastX=e.x;lastY=e.y;paint=true;return;
     }
     lastX=e.x;lastY=e.y;
-    auto button=std::find_if(buttons.begin(),buttons.end(),[&](auto &b){return hit(b.first);});
-    Text id=button==buttons.end()?"":button->second;
-    bool title=menuStart.count(id);
-    if(!menu.empty() && hit(menuBox)) {
-        Strings rows=entries();int i=-1,y=menuBox.y+4;
-        if(wheel) {
-            int limit=std::max(0,int(rows.size())-std::max(1,(menuBox.h-8)/26));
-            menuOffset=std::clamp(menuOffset+(e.code==4?-2:2),0,limit);
-            menuRow=-1;paint=true;return;
-        }
-        for(int j=menuOffset;j<int(rows.size());++j) {
-            int h=rowHeight(rows[j]);
-            if(e.y>=y && e.y<y+h && rows[j]!="-") {i=j;break;}
-            y+=h;
-        }
-        if(menuRow!=i) {menuRow=i;paint=true;}
-        if(e.kind==Event::button && e.code==1 && i>=0) execute(rows[i]);
-        return;
-    }
+    if(menuEvent(e)) return;
+    Text id=toolbar.hit(e.x,e.y);
     if(e.kind==Event::motion) {
         if(hover!=id) {tip.clear();hover=id;paint=true;hintTime=nowUs()+500000;}
-        if(!menu.empty() && title && menu!=id) switchMenu(id,menuStart[id],28);
         return;
     }
     tip.clear();hintTime=0;
-    if(!menu.empty()) {
-        bool same=id==menu;switchMenu("");
-        if(!title || same) return;
-    }
     if(wheel) {
         int d=e.code==4?-1:1;
         if(hit(strip)) {
@@ -455,17 +398,16 @@ void Viewer::handle(const Event &e) {
         if(hit(strip)) {
             size_t i=first+size_t(e.x/tile);if(i<paths.size() && !marked.count(i)) change(i);
         }
-        switchMenu("Context",e.x,e.y);return;
+        popup("Context",e.x,e.y);return;
     }
     if(e.code==2 && hit(canvas)) {dispatch(mode==Zoom::actual?"fit":"normal");return;}
     if(e.code==8 || e.code==9) {dispatch(e.code==8?"previous":"next");return;}
     if(e.code!=1) return;
-    if(title) {switchMenu(id,menuStart[id],28);return;}
-    if(id=="overflow") {switchMenu(id,e.x,70);return;}
+    if(id=="overflow") {popup(id,e.x,70);return;}
     if(!id.empty()) {dispatch(id);return;}
     if(hit(strip)) {select(first+size_t(e.x/tile),e.state);return;}
     if(hit(canvas) && !doc.empty()) {
-        if(lastClick && e.time-lastClick<340 && std::abs(clickX-e.x)<6 && std::abs(clickY-e.y)<6) {
+        if(lastClick && desktop::DoubleClick(lastClick,e.time,340) && std::abs(clickX-e.x)<6 && std::abs(clickY-e.y)<6) {
             lastClick=0;dispatch("fullscreen");
         } else {dragging=true;lastClick=e.time;clickX=e.x;clickY=e.y;}
     }
@@ -475,17 +417,17 @@ void Viewer::run() {
         try {
             if(hintTime && nowUs()>=hintTime) {
                 hintTime=0;
-                if(!hover.empty() && !menuStart.count(hover) && hover!="overflow" && menu.empty()) {
+                if(!hover.empty() && hover!="overflow" && !menus.open()) {
                     const auto &a=action(hover);tip=pretty(a);
                     if(*a.keys) tip+="  ("+hotkey(a)+")";
                     paint=true;
                 }
             }
-            if(menu.empty()) tick();
+            if(!menus.open()) tick();
             if(paint) draw();
             handle(displayServer.pollEvent(25));
         } catch(const std::exception &ex) {
-            playFrames=false;slides=false;dragging=false;switchMenu("");message("Image Viewer",ex.what());
+            playFrames=false;slides=false;dragging=false;dismissMenus();message("Image Viewer",ex.what());
         }
     }
 }

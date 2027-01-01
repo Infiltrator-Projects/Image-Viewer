@@ -25,7 +25,7 @@ jobs:
           sed -e "s/@VERSION@/$(cat VERSION)/g" -e "s/@REVISION@/$GITHUB_SHA/g" packaging/installer.in > "$run"
           chmod +x "$run"
           readelf -d build/image-viewer | grep NEEDED
-          if readelf -d build/image-viewer | grep NEEDED | grep -Ev '\[(lib(c|stdc\+\+|m|gcc_s)\.so\.[0-9]+|ld-linux-x86-64\.so\.2)\]'; then exit 1; fi
+          if readelf -d build/image-viewer | grep NEEDED | grep -Ev '\[((gadtools|intuition)\.so|lib(c|stdc\+\+|m|gcc_s)\.so\.[0-9]+|ld-linux-x86-64\.so\.2)\]'; then exit 1; fi
       - name: Publish both installers
         env:
           GH_TOKEN: ${{ github.token }}

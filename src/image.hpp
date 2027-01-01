@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
 #include <infiltratr/file_providers_v1.h>
+#include <infiltratr/intuition/base.hpp>
 #include <filesystem>
 #include <functional>
 #include <memory>
@@ -8,15 +9,11 @@
 #include <utility>
 #include <vector>
 
-using Path = std::filesystem::path;
 using Fields = std::vector<std::pair<std::string, std::string>>;
-struct Image {
+struct Image : Raster {
     std::string name, module;
     uint32_t width=0, height=0;
-    int cols=0, rows=0;
-    std::vector<uint32_t> pixels;
     unsigned depth=0, frames=1;
-    bool alpha=false;
     Fields tags;
     uint64_t duration=0;
     std::function<bool(Image &,unsigned)> frame;

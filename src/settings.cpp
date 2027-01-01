@@ -118,20 +118,20 @@ void Viewer::info() {
     Dialog d(window,"Image Properties",496,550);
     for(auto &[label,value]:properties()) {
         auto lines=wrap(value,450);
-        for(size_t i=0;i<lines.size();++i) d.add({Field::note,i?"":label,lines[i]});
+        for(size_t i=0;i<lines.size();++i) CreateGadgetA(d,{Field::note,i?"":label,lines[i]});
     }
     d.run();
 }
 void Viewer::preferences() {
     Dialog d(window,"Preferences",514,637,{"_Cancel","_Apply"});
     d.def=1;
-    for(auto opt:options) d.add({Field::check,opt.name,"",prefs.*opt.member});
-    auto seconds=d.add({Field::input,"Slideshow interval in seconds",std::to_string(prefs.seconds)});
-    auto alpha=d.add({Field::select,"Transparency","",false,prefs.transparent,{"Background","Chequerboard","Solid colour"}});
-    auto bg=d.add({Field::input,"Background colour",prefs.background});
-    auto matte=d.add({Field::input,"Solid colour",prefs.matte});
-    auto defaults=d.add({Field::button,"Set default image _formats…"});
-    auto clear=d.add({Field::button,"Clear recent pictures"});
+    for(auto opt:options) CreateGadgetA(d,{Field::check,opt.name,"",prefs.*opt.member});
+    auto seconds=CreateGadgetA(d,{Field::input,"Slideshow interval in seconds",std::to_string(prefs.seconds)});
+    auto alpha=CreateGadgetA(d,{Field::select,"Transparency","",false,prefs.transparent,{"Background","Chequerboard","Solid colour"}});
+    auto bg=CreateGadgetA(d,{Field::input,"Background colour",prefs.background});
+    auto matte=CreateGadgetA(d,{Field::input,"Solid colour",prefs.matte});
+    auto defaults=CreateGadgetA(d,{Field::button,"Set default image _formats…"});
+    auto clear=CreateGadgetA(d,{Field::button,"Clear recent pictures"});
     bool forget=false;
     d.activate=[&](int i) {
         if(i==defaults) makeDefault(d.win);
@@ -161,10 +161,10 @@ void Viewer::editTools() {
     d.def=2;
     d.status="Tick to show a tool. Drag or use the arrows to move it.";
     auto fill=[&](const Strings &tools){
-        d.fields.clear();d.focus=-1;d.scroll=0;d.dirty=true;
-        for(auto &id:tools) d.add({Field::order,pretty(action(id)),id,true});
+        CreateContext(d,d.commands);
+        for(auto &id:tools) CreateGadgetA(d,{Field::order,pretty(action(id)),id,true});
         for(auto a=actions;a->id;++a) if(*a->icon && std::find(tools.begin(),tools.end(),a->id)==tools.end())
-            d.add({Field::order,pretty(*a),a->id,false});
+            CreateGadgetA(d,{Field::order,pretty(*a),a->id,false});
     };
     fill(prefs.tools);
     for(;;) {
@@ -179,14 +179,14 @@ void Viewer::editTools() {
 }
 void Viewer::help() {
     Dialog d(window,"Keyboard Shortcuts",458,562);
-    for(auto a=actions;a->id;++a) if(*a->keys) d.add({Field::note,pretty(*a),hotkey(*a)});
-    d.add({Field::note,"Leave full screen","Escape"});
+    for(auto a=actions;a->id;++a) if(*a->keys) CreateGadgetA(d,{Field::note,pretty(*a),hotkey(*a)});
+    CreateGadgetA(d,{Field::note,"Leave full screen","Escape"});
     d.run();
 }
 void Viewer::about() {
     Dialog d(window,"About Image Viewer",366,270);
-    d.add({Field::logo,""});d.add({Field::heading,"Image Viewer"});
-    d.add({Field::note,"","Version " VIEWER_VERSION});
+    CreateGadgetA(d,{Field::logo,""});CreateGadgetA(d,{Field::heading,"Image Viewer"});
+    CreateGadgetA(d,{Field::note,"","Version " VIEWER_VERSION});
     d.run();
 }
 
@@ -208,8 +208,8 @@ void Viewer::makeDefault(Window &parent) {
     }
     if(types.empty()) throw std::runtime_error("No supported image types are installed.");
     Dialog d(parent,"Default image viewer",460,435,{"_Cancel","_Set defaults"});
-    d.add({Field::note,"","Use Image Viewer for the selected file types."});
-    for(auto &[type,names]:types) d.add({Field::check,join(names,", ")+"    ·    "+type,type,true});
+    CreateGadgetA(d,{Field::note,"","Use Image Viewer for the selected file types."});
+    for(auto &[type,names]:types) CreateGadgetA(d,{Field::check,join(names,", ")+"    ·    "+type,type,true});
     if(d.run()!=1) return;
     std::set<Text> selectedTypes;
     for(auto &f:d.fields) if(f.tick) selectedTypes.insert(f.value);
