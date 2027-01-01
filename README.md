@@ -1,27 +1,41 @@
-# Image Viewer
+# Infiltrator Image Viewer
 
-Open local pictures with the installed InfiltratorOS Image v1 providers. The viewer shows the file name, image dimensions and the provider that decoded it.
+Open a picture or a folder, drop files into the window, or run `/Programs/image-viewer` with local paths. A single picture opens with its neighbours in natural filename order. Pass multiple files for a specific selection. Use **Edit → Preferences → Choose default image formats** to select the types this account opens with the viewer. Installation leaves desktop defaults alone.
 
-## Opening a picture
+## Browsing
 
-Drop a local picture into the window, click **Open** or press **Ctrl+O**. The shared [FileRequester](https://github.com/Infiltrator-Projects/FileRequester) starts in Pictures and remembers the last folder for this session. Double-click a file, or type a path and press Enter. Escape leaves the current picture on screen.
+The shared [FileRequester](https://github.com/Infiltrator-Projects/FileRequester) shows folders and files recognised by installed Image v1 providers. Thumbnails and the main view use the same modules. Recognition uses the file contents, including for extensionless files. If no decoder is installed you can still browse folders. A recognised file may be damaged or use features its decoder cannot handle.
 
-You can also pass a file directly to `/Programs/image-viewer`. Each provider inspects the file contents, so an image can open without a filename extension. Choose image providers independently. The viewer opens with no format preselected and discovers installed modules each time you open a picture.
+| Action | Shortcut |
+| --- | --- |
+| Open a picture or a folder | Ctrl+O or Ctrl+Shift+O |
+| Previous, next, first, last | Left, Right, Home, End |
+| Gallery and details pane | F9 and Ctrl+F9 |
+| Zoom and pan | Mouse wheel or + and −, drag to pan |
+| Actual size, best fit, fit width or height | Ctrl+0, F, W, H |
+| Full screen and slideshow | F11 and F5 |
+| Properties and print | Alt+Enter and Ctrl+P |
+| Rotate right or left | Ctrl+R or Ctrl+Shift+R |
+| Undo or redo | Ctrl+Z or Ctrl+Shift+Z |
+| Save or Save As | Ctrl+S or Ctrl+Shift+S |
+| Keyboard shortcuts | F1 |
 
-Open always shows folders. It lists a file only if at least one installed Image v1 provider recognises its contents. With no providers you can still browse folders. Press **F5** to rescan after adding or removing modules. The dialog draws thumbnails for visible files and a larger preview for the selection. A damaged file can be recognised but fail to render.
+Use Preferences to adjust the background, transparency, slideshow and browsing behaviour. The viewer accepts `--fullscreen`, `--slide-show`, `--open-folder` and `--disable-image-collection`. Full-resolution viewing supports up to 67,108,864 pixels with a maximum side of 65,535 pixels, subject to memory and the installed provider's own limits.
 
-Use **+** and **−** or the mouse wheel to zoom. Drag the picture to pan. Press **0** to fit the picture or **F11** to toggle full screen. Escape leaves full screen, or returns to fit when already windowed. The viewer scales a rendered surface of up to 2048 pixels on its longer edge.
+## Saving
+
+Save As lists the writable extensions discovered at runtime. Enter a filename with the desired extension. Use Ctrl or Shift in the gallery to select multiple files and Save As to create numbered copies. A batch stops if an output already exists.
+
+An unmodified same-format copy preserves the original bytes. To keep the original after editing, save to a new name. Rotation, flipping and conversion use the destination provider's writer. Re-encoding saves the displayed 8-bit pixels of one frame and leaves out metadata. JPEG is lossy and flattens transparency. JPEG, PNG and BMP providers from version 0.2.0 support writing. The first AVIF and SVG providers support reading. Save edits to those pictures in a writable format.
 
 ## Installation
 
-The standalone [native installer](https://github.com/Infiltrator-Projects/Image-Viewer/releases/latest) checks for the FileRequester v1 entry point. If the library is missing, the installer downloads FileRequester’s own `.run`, verifies its SHA-256 and runs it with the selected profile and job count. You can use the viewer without installing InfiltratorOS. Image format providers are separate.
+The [native installer](https://github.com/Infiltrator-Projects/Image-Viewer/releases/latest) checks for FileRequester v1. If missing, it downloads FileRequester's own native installer, verifies its SHA-256 and runs it with the selected build profile and job count. It leaves image provider selection to the user. Build-only mode produces just the viewer package.
 
-InfiltratorOS selects both native installers by default. From 1.0.181 a custom viewer selection also includes FileRequester. Its build-only invocation produces only Image Viewer. The portable viewer package also installs independently. Direct file paths work without FileRequester. The Open button looks for the library each time you use it.
-
-The existing GTK 3 window presents the shared requester's controls. The requester opens from `/System/Libraries/FileRequester.so`. The viewer scans `/System/Resources/DataTypes/Images` for decoders on each open and asks the matching module for a preview up to 2048 pixels on the longer edge.
+InfiltratorOS includes the viewer and FileRequester in its default installation. The portable viewer package installs independently. Direct file paths work without the requester. The existing GTK 3 window uses `/System/Libraries/FileRequester.so` for file and folder dialogs. Image providers live in `/System/Resources/DataTypes/Images`.
 
 ## Building and testing
 
-Install `build-essential`, `pkg-config` and `libgtk-3-dev`, then run `make`. The public C interface and GTK 3 host adapter headers in `include/infiltratr` match [FileRequester 0.1.1](https://github.com/Infiltrator-Projects/FileRequester/tree/v0.1.1/include/infiltratr). Run `make check` with the JPEG, PNG and SVG test providers installed. Only this test target retrieves the checksummed files from the provider test suites into the temporary build directory. For another module directory use `make check PROVIDERS=/absolute/path`.
+Install `build-essential`, `pkg-config` and `libgtk-3-dev`, then run `make`. Run `make check` with the five test providers listed in `tests/install-providers.sh`. For an alternate directory use `make check PROVIDERS=/absolute/path`. Tests retrieve checksummed pictures into the temporary build directory. No sample pictures are installed.
 
-The Image v1 and graphics headers come from [Libraries 1.19.99](https://github.com/Infiltrator-Projects/Libraries/tree/6c8afb0a16d3aa74ee05d486f06afc63dd8b8ecf/include/infiltratr). Licensed under GPL-3.0-or-later.
+The public C interfaces and GTK 3 host adapter headers in `include/infiltratr` match [FileRequester 0.1.1](https://github.com/Infiltrator-Projects/FileRequester/tree/v0.1.1/include/infiltratr) and [Libraries 1.19.99](https://github.com/Infiltrator-Projects/Libraries/tree/6c8afb0a16d3aa74ee05d486f06afc63dd8b8ecf/include/infiltratr). Licensed under GPL-3.0-or-later.

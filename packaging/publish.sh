@@ -31,7 +31,7 @@ if gh release view "$tag" --json isDraft > /dev/null 2>&1; then
 else
     gh release create "$tag" "dist/$run" "dist/$deb" --target "$GITHUB_SHA" --draft \
         --title "Image Viewer $version" \
-        --notes 'Open shows pictures recognised by installed image providers, with row thumbnails and a larger preview. Press F5 to rescan. Drag and drop, zoom, pan and full screen are available. The standalone installer supplies FileRequester when needed. Image formats remain independent.'
+        --notes 'Browse folders and selections, use the thumbnail gallery, view properties, run a slideshow, print, rotate, flip and save through installed Image v1 providers. JPEG, PNG and BMP 0.2.0 add saving. The standalone installer supplies FileRequester when needed. Choose desktop defaults in Edit → Preferences.'
 fi
 verify draft
 gh release edit "$tag" --draft=false --latest

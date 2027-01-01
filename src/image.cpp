@@ -6,6 +6,8 @@
 #include <dlfcn.h>
 #include <fcntl.h>
 #include <stdexcept>
+#include <sstream>
+#include <cctype>
 #include <sys/stat.h>
 #include <unistd.h>
 
@@ -72,39 +74,119 @@ bool ImageProviders::accepts(const fs::path &path) const
     return false;
 }
 
-Image ImageProviders::load(const fs::path &path, unsigned thumbnail_edge) const
-{
+namespace {
+std::vector<std::string> suffixes(std::string names) {
+    for (auto &c : names) {
+        if (c==',' || c==';' || c=='|') c=' ';
+        else c=char(std::tolower(static_cast<unsigned char>(c)));
+    }
+    std::istringstream words(names);
+    std::vector<std::string> list;
+    for (std::string key; words >> key;) {
+        auto first=key.find_first_not_of("*.");
+        if (first==std::string::npos) continue;
+        key.erase(0,first);
+        if (key.size()<=32 && key.find_first_not_of("abcdefghijklmnopqrstuvwxyz0123456789+-_")==std::string::npos)
+            list.push_back(key);
+    }
+    return list;
+}
+
+struct Reader {
+    std::shared_ptr<void> library;
+    const InfiltratrImageProviderV1 *api;
+    std::shared_ptr<Source> source;
+    void *handle=nullptr;
+    Reader(std::shared_ptr<void> lib,const InfiltratrImageProviderV1 *a,std::shared_ptr<Source> input)
+        : library(std::move(lib)), api(a), source(std::move(input)) {}
+    ~Reader() { if (handle) api->close(handle); }
+};
+InfiltratrSurface surface(Image &im) {
+    return {size_t(im.cols),size_t(im.rows),im.pixels.size(),im.pixels.data()};
+}
+}
+
+Image ImageProviders::load(const Path &path, unsigned thumbnail_edge) const {
     if (empty()) throw std::runtime_error("No image providers are installed.");
-    Source f(path);
-    if (!f.input.size_bytes) throw std::runtime_error("The file is empty or cannot be read.");
-    const unsigned limit = thumbnail_edge ? std::min(2048u, thumbnail_edge) : 2048u;
+    auto source=std::make_shared<Source>(path);
+    if (!source->input.size_bytes) throw std::runtime_error("The file is empty or cannot be read.");
     std::string failure;
     for (const auto &m : modules) {
-        const auto *api = m.api;
-        if (api->probe(&f.input) != INFILTRATR_FILE_OK) continue;
-        void *handle = nullptr;
+        const auto *api=m.api;
+        if (api->probe(&source->input)!=INFILTRATR_FILE_OK) continue;
+        auto reader=std::make_shared<Reader>(m.library,api,source);
         InfiltratrImageInfoV1 info{};
-        if (api->open(&f.input, &handle, &info) != INFILTRATR_FILE_OK || !handle) {
-            failure = std::string(api->name) + " could not open the file.";
+        failure=std::string(api->name)+" could not open this picture.";
+        if (api->open(&source->input,&reader->handle,&info)!=INFILTRATR_FILE_OK || !reader->handle) continue;
+        auto [w,h]=info.size;
+        if ((w==0)!=(h==0)) continue;
+        Image im;
+        im.name=api->name;
+        im.module=m.filename;
+        im.width=w; im.height=h;
+        im.depth=info.bits_per_channel;
+        im.alpha=info.has_alpha;
+        im.frames=std::max(1u,info.frame_count);
+        if (!w) w=h=1024;
+        // A real 1:1 view and a save must use source pixels, never a thumbnail.
+        const unsigned edge=std::max(w,h);
+        const unsigned target=thumbnail_edge ? std::min({thumbnail_edge,2048u,edge}) : edge;
+        auto fit=[=](uint32_t n) { return std::max<uint64_t>(1,uint64_t(n)*target/edge); };
+        if (target>65535 || fit(w)*fit(h)>64u*1024*1024)
+            throw std::runtime_error("This picture exceeds the full-resolution viewing limit.");
+        im.cols=int(fit(w)); im.rows=int(fit(h));
+        im.pixels.resize(size_t(im.cols)*im.rows);
+        auto dest=surface(im);
+        if (thumbnail_edge && api->thumbnail && !api->thumbnail(reader->handle,&dest)) return im;
+        if (api->render(reader->handle,&dest)!=INFILTRATR_FILE_OK) {
+            failure=im.name+" could not render this picture.";
             continue;
         }
-        std::unique_ptr<void, InfiltratrFileCloseV1> reader(handle, api->close);
-        const auto [w, h] = info.size;
-        if ((w == 0) != (h == 0)) {
-            failure = std::string(api->name) + " returned invalid dimensions.";
-            continue;
+        if (!thumbnail_edge && api->tag) {
+            for (unsigned i=0;i<256;++i) {
+                InfiltratrFileTagV1 t{};
+                if (api->tag(reader->handle,i,&t)!=INFILTRATR_FILE_OK || !t.key || !t.value) break;
+                im.tags.emplace_back(t.key,t.value);
+            }
         }
-        const auto edge = std::max({limit, w, h});
-        const auto fit = [=](uint64_t n) {
-            return n ? std::max(1, int(n * limit / edge)) : int(std::min(limit, 1024u));
-        };
-        Image image{api->name, m.filename, w, h, fit(w), fit(h), {}};
-        image.pixels.resize(size_t(image.cols) * image.rows);
-        InfiltratrSurface dest{size_t(image.cols), size_t(image.rows), image.pixels.size(), image.pixels.data()};
-        if (thumbnail_edge && api->thumbnail && api->thumbnail(reader.get(), &dest) == INFILTRATR_FILE_OK)
-            return image;
-        if (api->render(reader.get(), &dest) == INFILTRATR_FILE_OK) return image;
-        failure = image.name + " could not render the image.";
+        if (!thumbnail_edge && im.frames>1 && api->render_frame) {
+            im.frame=[reader](Image &pic,unsigned n) {
+                auto targetSurface=surface(pic);
+                return n<pic.frames && !reader->api->render_frame(reader->handle,n,&targetSurface,&pic.duration);
+            };
+            if (!im.frame(im,0)) im.frame=nullptr;
+        }
+        return im;
     }
     throw std::runtime_error(failure.empty() ? "No installed image provider recognised this file." : failure);
+}
+
+std::vector<std::string> ImageProviders::extensions(bool writable) const {
+    std::vector<std::string> result;
+    for (auto &m : modules) if (!writable || m.api->write) {
+        for (auto &x : suffixes(m.api->extensions))
+            if (std::find(result.begin(),result.end(),x)==result.end()) result.push_back(x);
+    }
+    return result;
+}
+std::string ImageProviders::format(const std::string &extension) const {
+    auto wanted=suffixes(extension);
+    if (wanted.size()==1) for (auto &m : modules) {
+        auto supported=suffixes(m.api->extensions);
+        if (std::find(supported.begin(),supported.end(),wanted[0])!=supported.end()) return m.filename;
+    }
+    return {};
+}
+bool ImageProviders::writes(const std::string &module) const {
+    for (auto &m : modules) if (m.filename==module && m.api->write) return true;
+    return false;
+}
+void ImageProviders::encode(const std::string &module,const Image &im,const InfiltratrFileSinkV1 &out) const {
+    for (auto &m : modules) if (m.filename==module && m.api->write) {
+        const InfiltratrSurface s{size_t(im.cols),size_t(im.rows),im.pixels.size(),
+                                 const_cast<uint32_t *>(im.pixels.data())};
+        if (!m.api->write(&s,&out)) return;
+        throw std::runtime_error(std::string(m.api->name)+" could not finish writing the picture.");
+    }
+    throw std::runtime_error("No installed provider can write that format. Choose a supported extension.");
 }

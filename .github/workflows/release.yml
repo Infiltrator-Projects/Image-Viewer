@@ -9,7 +9,7 @@ permissions:
 jobs:
   check:
     runs-on: ubuntu-24.04
-    timeout-minutes: 7
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -76,12 +76,21 @@ jobs:
           test -r /System/Libraries/FileRequester.so
           sudo dpkg --install dist/*.deb
           verify "$version"
+          timeout 90s xvfb-run -a -s "-screen 0 1200x800x24" /usr/bin/python3 tests/desktop.py
           sudo dpkg --remove infiltrator-file-requester
           verify "$version"
           sudo dpkg --remove image-viewer
           test ! -e /Programs/image-viewer
           make check build/picker
           timeout 25s xvfb-run -a -s "-screen 0 1024x768x24" ./build/picker --missing-requester
+      - name: Retain desktop checks
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: desktop-checks
+          path: ${{ runner.temp }}/viewer-checks
+          if-no-files-found: ignore
+          retention-days: 5
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: viewer-${{ github.sha }}

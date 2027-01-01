@@ -1,294 +1,321 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-#include "pictures.hpp"
-#include <cmath>
+#include "viewer.hpp"
+#include <iostream>
+#include <cstring>
 
-struct Viewer {
-    GtkWidget *window = gtk_window_new(GTK_WINDOW_TOPLEVEL);
-    GtkWidget *header = gtk_header_bar_new();
-    GtkWidget *stack = gtk_stack_new();
-    GtkWidget *canvas = gtk_drawing_area_new();
-    GtkWidget *start = gtk_box_new(GTK_ORIENTATION_VERTICAL, 12);
-    GtkWidget *details = gtk_label_new(nullptr);
-    GtkWidget *bar = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 6);
-    GtkWidget *zoom = gtk_label_new(nullptr);
-    GtkWidget *full = gtk_button_new_from_icon_name("view-fullscreen-symbolic", GTK_ICON_SIZE_BUTTON);
-    Image image{};
-    std::string folder;
-    double scale = 0, dx = 0, dy = 0, last_x = 0, last_y = 0;
-    bool fullscreen = false, dragging = false;
-
-    void error(const char *title, const char *reason) {
-        auto *dialog = gtk_message_dialog_new(GTK_WINDOW(window), GTK_DIALOG_MODAL,
-            GTK_MESSAGE_ERROR, GTK_BUTTONS_CLOSE, "%s", reason);
-        gtk_window_set_title(GTK_WINDOW(dialog), title);
-        gtk_dialog_run(GTK_DIALOG(dialog));
-        gtk_widget_destroy(dialog);
-    }
-    double fit() const {
-        return std::min(double(gtk_widget_get_allocated_width(canvas)) / image.cols,
-                        double(gtk_widget_get_allocated_height(canvas)) / image.rows);
-    }
-    void adjust(double factor) {
-        if (image.pixels.empty()) return;
-        if (factor == 0) {
-            scale = dx = dy = 0;
-        } else {
-            double prior = scale ? scale : fit();
-            const double next = std::clamp(prior * factor, fit() / 8, fit() * 32);
-            dx *= next / prior;
-            dy *= next / prior;
-            scale = next;
-        }
-        gtk_widget_queue_draw(canvas);
-    }
-    void toggle() {
-        fullscreen = !fullscreen;
-        if (fullscreen) gtk_window_fullscreen(GTK_WINDOW(window));
-        else gtk_window_unfullscreen(GTK_WINDOW(window));
-        gtk_button_set_image(GTK_BUTTON(full), gtk_image_new_from_icon_name(
-            fullscreen ? "view-restore-symbolic" : "view-fullscreen-symbolic", GTK_ICON_SIZE_BUTTON));
-    }
-    void open(const char *path) {
-        try {
-            auto next = ImageProviders().load(path);
-            // Cairo requires premultiplied ARGB. Keep provider pixels straight for thumbnails.
-            for (auto &p : next.pixels) {
-                const unsigned a = p >> 24;
-                if (a == 255) continue;
-                auto channel = [a](unsigned x) { return ((x & 255) * a + 127) / 255; };
-                p = (a << 24) | (channel(p >> 16) << 16) | (channel(p >> 8) << 8) | channel(p);
-            }
-            image = std::move(next);
-            folder = std::filesystem::absolute(path).parent_path().string();
-            auto *name = g_filename_display_basename(path);
-            gtk_header_bar_set_subtitle(GTK_HEADER_BAR(header), name);
-            g_free(name);
-            auto size = image.width ? std::to_string(image.width) + " × " + std::to_string(image.height)
-                                    : std::string("Scalable");
-            gtk_label_set_text(GTK_LABEL(details), (image.name + "   ·   " + size).c_str());
-            gtk_widget_show(bar);
-            gtk_stack_set_visible_child(GTK_STACK(stack), canvas);
-            adjust(0);
-            gtk_widget_queue_resize(canvas);
-        } catch (const std::exception &e) {
-            error("Could not open image", e.what());
-        }
-    }
+const Action actions[]={
+    {"open","_Open…","<Primary>o","document-open"},
+    {"folder","Open _Folder…","<Primary><Shift>o","folder-open"},
+    {"with","Open _With…","","document-open"},
+    {"save","_Save","<Primary>s","document-save"},
+    {"saveas","Save _As…","<Primary><Shift>s","document-save-as"},
+    {"print","_Print…","<Primary>p","document-print"},
+    {"wallpaper","Set as Desktop _Background","<Primary>F8","preferences-desktop-wallpaper"},
+    {"location","Open Containing _Folder","<Primary>l","folder"},
+    {"properties","Propert_ies","<Alt>Return","document-properties"},
+    {"bookmark","_Favourite","<Primary>d","starred"},
+    {"close","_Close","<Primary>w","window-close"},
+    {"undo","_Undo","<Primary>z","edit-undo"},
+    {"redo","_Redo","<Primary><Shift>z","edit-redo"},
+    {"copy","_Copy Image","<Primary>c","edit-copy"},
+    {"all","Select _All","<Primary>a","edit-select-all"},
+    {"horizontal","Flip _Horizontally","","object-flip-horizontal"},
+    {"vertical","Flip _Vertically","","object-flip-vertical"},
+    {"left","Rotate _Left","<Primary><Shift>r","object-rotate-left"},
+    {"right","Rotate _Right","<Primary>r","object-rotate-right"},
+    {"trash","Move to _Trash","Delete","user-trash"},
+    {"delete","Delete _Permanently…","<Shift>Delete","edit-delete"},
+    {"customise","Edit _Toolbar…","","preferences-system"},
+    {"preferences","_Preferences…","<Primary>comma","preferences-system"},
+    {"toolbar","_Toolbar","",""},
+    {"status","_Status Bar","",""},
+    {"gallery","Image _Gallery","F9","view-grid"},
+    {"sidebar","Side _Pane","<Primary>F9","sidebar-show"},
+    {"fullscreen","_Full Screen","F11","view-fullscreen"},
+    {"slides","Slide_show","F5","media-playback-start"},
+    {"pause","_Pause Slideshow","p","media-playback-pause"},
+    {"in","Zoom _In","plus","zoom-in"},
+    {"out","Zoom _Out","minus","zoom-out"},
+    {"normal","_Actual Size","<Primary>0","zoom-original"},
+    {"fit","_Best Fit","f","zoom-fit-best"},
+    {"width","Fit to _Width","w","zoom-fit-best"},
+    {"height","Fit to _Height","h","zoom-fit-best"},
+    {"reload","_Reload","r","view-refresh"},
+    {"previous","_Previous Image","Left","go-previous"},
+    {"next","_Next Image","Right","go-next"},
+    {"first","_First Image","<Alt>Home","go-first"},
+    {"last","_Last Image","<Alt>End","go-last"},
+    {"random","_Random Image","<Primary>m","media-playlist-shuffle"},
+    {"help","_Keyboard Shortcuts","F1","help-browser"},
+    {"about","_About Image Viewer","","help-about"},
+    {nullptr,nullptr,nullptr,nullptr}
 };
-
-static std::shared_ptr<infiltratr::requester::OpenFiles> pictures() {
-    return std::make_shared<Pictures>();
+const Action &action(const Text &id) {
+    for (auto a=actions;a->id;++a) if (id==a->id) return *a;
+    throw std::logic_error("Unknown command");
 }
-static void choose_file(GtkButton *, Viewer *v) {
-    char path[4096];
-    const auto *start = v->folder.empty() ? g_get_user_special_dir(G_USER_DIRECTORY_PICTURES)
-                                          : v->folder.c_str();
-    int result = infiltratr::request_path(GTK_WINDOW(v->window), IFR_OPEN,
-                                         "Open image", start, path, sizeof path, pictures);
-    if (result == IFR_OK) v->open(path);
-    else if (result != IFR_CANCELLED) {
-        const char *reason = result == IFR_UNAVAILABLE
-            ? "FileRequester is unavailable. You can still drop a picture into this window."
-            : result == IFR_NO_SPACE ? "The selected path is too long."
-                                     : "The file requester could not open this folder.";
-        v->error("Open image unavailable", reason);
+static Text title(const Action &a) {
+    Text name=a.title;
+    name.erase(std::remove(name.begin(),name.end(),'_'),name.end());
+    return name;
+}
+static bool checkItem(const Text &id) {
+    return id=="toolbar"||id=="status"||id=="gallery"||id=="sidebar"||
+           id=="fullscreen"||id=="slides"||id=="pause"||id=="bookmark";
+}
+static void connectAction(GtkWidget *w,const char *event,const char *id,Viewer *v) {
+    g_object_set_data(G_OBJECT(w),"command",const_cast<char *>(id));
+    g_signal_connect(w,event,G_CALLBACK(+[](GtkWidget *sender,Viewer *self) {
+        const auto *cmd=static_cast<const char *>(g_object_get_data(G_OBJECT(sender),"command"));
+        if (!self->syncing) self->dispatch(cmd);
+    }),v);
+}
+GtkWidget *Viewer::menuItem(GtkWidget *menu,const Text &id,bool primary) {
+    if (id=="-") {
+        auto *item=gtk_separator_menu_item_new();
+        gtk_menu_shell_append(GTK_MENU_SHELL(menu),item);
+        return item;
     }
-}
-
-static gboolean draw(GtkWidget *area, cairo_t *cr, Viewer *v) {
-    auto &image = v->image;
-    cairo_set_source_rgb(cr, 0.055, 0.063, 0.078);
-    cairo_paint(cr);
-    if (image.pixels.empty()) return TRUE;
-    double w = gtk_widget_get_allocated_width(area), h = gtk_widget_get_allocated_height(area);
-    double s = v->scale ? v->scale : v->fit();
-    if (s <= 0) return TRUE;
-    double bx = std::max(0.0, (image.cols * s - w) / 2);
-    double by = std::max(0.0, (image.rows * s - h) / 2);
-    v->dx = std::clamp(v->dx, -bx, bx);
-    v->dy = std::clamp(v->dy, -by, by);
-    auto *surface = cairo_image_surface_create_for_data(
-        reinterpret_cast<unsigned char *>(image.pixels.data()), CAIRO_FORMAT_ARGB32,
-        image.cols, image.rows, image.cols * 4);
-    cairo_save(cr);
-    cairo_translate(cr, (w - image.cols * s) / 2 + v->dx, (h - image.rows * s) / 2 + v->dy);
-    cairo_scale(cr, s, s);
-    cairo_set_source_surface(cr, surface, 0, 0);
-    cairo_pattern_set_extend(cairo_get_source(cr), CAIRO_EXTEND_PAD);
-    cairo_pattern_set_filter(cairo_get_source(cr), s > 4 ? CAIRO_FILTER_NEAREST : CAIRO_FILTER_BILINEAR);
-    cairo_rectangle(cr, 0, 0, image.cols, image.rows);
-    cairo_fill(cr);
-    cairo_restore(cr);
-    cairo_surface_destroy(surface);
-    return TRUE;
-}
-
-static void update_zoom(GtkWidget *, GtkAllocation *, Viewer *v) {
-    if (v->image.pixels.empty()) return;
-    const auto &im = v->image;
-    double ratio = im.width ? double(im.cols) / im.width : 1.0;
-    double pct = 100 * (v->scale ? v->scale : v->fit()) * ratio;
-    auto text = pct < 1 ? std::string("<1%") : std::to_string(std::lround(pct)) + "%";
-    if (text != gtk_label_get_text(GTK_LABEL(v->zoom))) gtk_label_set_text(GTK_LABEL(v->zoom), text.c_str());
-}
-
-static void zoom_by(Viewer *v, double factor) {
-    v->adjust(factor);
-    update_zoom(nullptr, nullptr, v);
-}
-
-static gboolean keys(GtkWidget *, GdkEventKey *event, Viewer *v) {
-    switch (event->keyval) {
-        case GDK_KEY_F11: v->toggle(); break;
-        case GDK_KEY_Escape: if (v->fullscreen) v->toggle(); else zoom_by(v, 0); break;
-        case GDK_KEY_plus: case GDK_KEY_KP_Add: case GDK_KEY_equal: zoom_by(v, 1.25); break;
-        case GDK_KEY_minus: case GDK_KEY_KP_Subtract: zoom_by(v, 0.8); break;
-        case GDK_KEY_0: case GDK_KEY_KP_0: zoom_by(v, 0); break;
-        default: return FALSE;
+    const auto &a=action(id);
+    auto *item=primary && checkItem(id)?gtk_check_menu_item_new_with_mnemonic(a.title):
+                                      gtk_menu_item_new_with_mnemonic(a.title);
+    gtk_menu_shell_append(GTK_MENU_SHELL(menu),item);
+    if (primary) {
+        menuItems[id]=item;
+        if (*a.keys) {
+            guint keyval=0;
+            GdkModifierType mods{};
+            gtk_accelerator_parse(a.keys,&keyval,&mods);
+            if (keyval) gtk_widget_add_accelerator(item,"activate",accels,keyval,mods,GTK_ACCEL_VISIBLE);
+        }
     }
-    return TRUE;
+    connectAction(item,"activate",a.id,this);
+    return item;
 }
 
-static gboolean mouse(GtkWidget *, GdkEvent *event, Viewer *v) {
-    if (event->type == GDK_SCROLL) {
-        auto &e = event->scroll;
-        if (e.direction == GDK_SCROLL_UP) zoom_by(v, 1.25);
-        else if (e.direction == GDK_SCROLL_DOWN) zoom_by(v, 0.8);
-        else if (e.direction == GDK_SCROLL_SMOOTH) zoom_by(v, std::pow(0.8, e.delta_y));
-        else return FALSE;
-    } else if (event->type == GDK_BUTTON_PRESS && event->button.button == 1) {
-        v->dragging = true;
-        v->last_x = event->button.x;
-        v->last_y = event->button.y;
-    } else if (event->type == GDK_BUTTON_RELEASE) {
-        v->dragging = false;
-    } else if (event->type == GDK_MOTION_NOTIFY && v->dragging) {
-        v->dx += event->motion.x - v->last_x;
-        v->dy += event->motion.y - v->last_y;
-        v->last_x = event->motion.x;
-        v->last_y = event->motion.y;
-        gtk_widget_queue_draw(v->canvas);
-    } else return FALSE;
-    return TRUE;
+void Viewer::buildToolbar() {
+    auto *children=gtk_container_get_children(GTK_CONTAINER(tools));
+    for (auto *i=children;i;i=i->next) gtk_widget_destroy(GTK_WIDGET(i->data));
+    g_list_free(children);
+    buttons.clear();
+    Text previous;
+    for (const auto &id:prefs.tools) {
+        const auto &a=action(id);
+        if (id=="gallery") {
+            auto *spacer=row();
+            pack(tools,spacer,true);
+        } else if (!previous.empty() && (id=="previous" || id=="in" || id=="left" || id=="fullscreen")) {
+            auto *sep=gtk_separator_new(GTK_ORIENTATION_VERTICAL);
+            margin(sep,5); pack(tools,sep);
+        }
+        previous=id;
+        GtkWidget *button=checkItem(id)?gtk_toggle_button_new():gtk_button_new();
+        Text icon=Text(a.icon)+"-symbolic";
+        auto *theme=gtk_icon_theme_get_default();
+        if (!gtk_icon_theme_has_icon(theme,icon.c_str())) icon=a.icon;
+        if (!gtk_icon_theme_has_icon(theme,icon.c_str())) gtk_button_set_label(GTK_BUTTON(button),title(a).c_str());
+        else {
+            gtk_button_set_image(GTK_BUTTON(button),gtk_image_new_from_icon_name(icon.c_str(),GTK_ICON_SIZE_BUTTON));
+            gtk_button_set_always_show_image(GTK_BUTTON(button),TRUE);
+            if (id=="open") gtk_button_set_label(GTK_BUTTON(button),"Open");
+        }
+        gtk_widget_set_can_focus(button,FALSE);
+        gtk_button_set_relief(GTK_BUTTON(button),GTK_RELIEF_NONE);
+        Text hint=title(a);
+        if (*a.keys) {
+            guint keyval=0; GdkModifierType mods{};
+            gtk_accelerator_parse(a.keys,&keyval,&mods);
+            hint+="  ("+consume(gtk_accelerator_get_label(keyval,mods))+")";
+        }
+        gtk_widget_set_tooltip_text(button,hint.c_str());
+        atk_object_set_name(gtk_widget_get_accessible(button),title(a).c_str());
+        connectAction(button,"clicked",a.id,this);
+        buttons[id]=button;
+        pack(tools,button);
+    }
+    gtk_widget_show_all(tools);
 }
 
-static void drop(GtkWidget *, GdkDragContext *, gint, gint, GtkSelectionData *data,
-                 guint, guint, Viewer *v) {
-    char **uris = gtk_selection_data_get_uris(data);
-    auto *path = uris && uris[0] ? g_filename_from_uri(uris[0], nullptr, nullptr) : nullptr;
-    if (path) v->open(path);
-    g_free(path);
-    g_strfreev(uris);
-}
-
-static void style() {
-    auto *css = gtk_css_provider_new();
-    gtk_css_provider_load_from_data(css, R"css(
-        window.background, dialog.background { background: #161b21; color: #e6edf4; }
-        headerbar { background: #1c222a; color: #f3f7fa; border-bottom: 1px solid #323a45; }
-        headerbar .subtitle { color: #b9c8d6; }
-        button:not(.titlebutton) { background: #27303a; color: #e8f1f7; border: 1px solid #3b4653;
-            box-shadow: none; text-shadow: none; border-radius: 6px; padding: 5px 10px; }
-        button:not(.titlebutton):hover { background: #344354; }
-        button.suggested-action { background: #12b9ec; color: #071923; border-color: #12b9ec; font-weight: bold; }
-        button.suggested-action:hover { background: #57d6fd; }
-        button:focus, entry:focus { border-color: #13b7ed; }
-        #start { color: #a8b7c6; }
-        #landscape { color: #21b9f0; }
-        #heading { color: #eff6fa; font-size: 18pt; font-weight: bold; }
-        #bar { background: #1c222a; color: #d5e1eb; border-top: 1px solid #343c48; padding: 7px 12px; }
-        entry, treeview.view { color: #edf3fa; background: #10151b; }
-        entry, scrolledwindow.frame { border: 1px solid #35404b; border-radius: 5px; }
-        treeview.view:hover { background: #202c37; }
-        treeview.view:selected, treeview.view:selected:hover { background: #134964; color: white; }
-        dialog label { color: #d5e1eb; }
-        dialog button.suggested-action label { color: #071923; }
-    )css", -1, nullptr);
-    gtk_style_context_add_provider_for_screen(gdk_screen_get_default(), GTK_STYLE_PROVIDER(css),
-                                               GTK_STYLE_PROVIDER_PRIORITY_APPLICATION);
+void Viewer::build() {
+    prefs.load();
+    gtk_window_set_title(win(),"Image Viewer");
+    gtk_window_set_default_size(win(),864,608);
+    gtk_window_set_icon_name(win(),"image-x-generic");
+    gtk_window_add_accel_group(win(),accels);
+    auto *css=gtk_css_provider_new();
+    gtk_css_provider_load_from_data(css,R"css(
+        #tools { padding: 3px 7px; border-bottom: 1px solid alpha(@theme_fg_color,.12); }
+        #tools button { padding: 4px 7px; margin: 0; min-width: 22px; min-height: 24px; border-radius: 5px; }
+        #tools button:checked { color: @theme_selected_fg_color; background: @theme_selected_bg_color; }
+        #info { padding: 7px 12px; border-top: 1px solid alpha(@theme_fg_color,.12); }
+        #welcome { color: #c0cbd7; background: #101318; }
+        #heading { color: #f5f7fa; font-weight: bold; font-size: 19pt; }
+        #landscape { color: #31b8ea; }
+        #field { font-size: .88em; opacity: .72; }
+        #side { padding: 14px; }
+    )css",-1,nullptr);
+    gtk_style_context_add_provider_for_screen(gdk_screen_get_default(),GTK_STYLE_PROVIDER(css),GTK_STYLE_PROVIDER_PRIORITY_APPLICATION);
     g_object_unref(css);
+    auto *layout=column();
+    gtk_container_add(GTK_CONTAINER(window),layout);
+    pack(layout,menus); pack(layout,tools);
+    auto group=[&](const char *name,std::initializer_list<Text> ids) {
+        auto *root=gtk_menu_item_new_with_mnemonic(name);
+        auto *menu=gtk_menu_new();
+        gtk_menu_shell_append(GTK_MENU_SHELL(menus),root);
+        gtk_menu_item_set_submenu(GTK_MENU_ITEM(root),menu);
+        for (auto &id:ids) {
+            if (id=="recent" || id=="saved") {
+                auto *m=gtk_menu_item_new_with_mnemonic(id=="recent"?"Open _Recent":"Fa_vourites");
+                gtk_menu_item_set_submenu(GTK_MENU_ITEM(m),id=="recent"?recentMenu:savedMenu);
+                gtk_menu_shell_append(GTK_MENU_SHELL(menu),m);
+            } else menuItem(menu,id,true);
+        }
+    };
+    group("_File",{"open","folder","with","recent","saved","-","save","saveas","print","-",
+                   "wallpaper","location","properties","bookmark","-","close"});
+    group("_Edit",{"undo","redo","-","copy","all","-","horizontal","vertical","left","right","-",
+                   "trash","delete","-","customise","preferences"});
+    group("_View",{"toolbar","status","gallery","sidebar","-","fullscreen","slides","pause","-",
+                   "in","out","normal","fit","width","height","-","reload"});
+    group("_Go",{"previous","next","first","last","random"});
+    group("_Help",{"help","about"});
+    gtk_menu_attach_to_widget(GTK_MENU(popup),window,nullptr);
+    for (auto id:{"previous","next","-","with","location","properties","-","copy","saveas","print",
+                  "-","left","right","fit","normal","fullscreen","-","trash"}) menuItem(popup,id,false);
+    gtk_widget_show_all(popup);
+    gtk_widget_set_name(tools,"tools");
+    buildToolbar();
+    pack(layout,content,true);
+    pack(content,stack,true);
+    pack(content,sidebar);
+    gtk_widget_set_size_request(sidebar,240,-1);
+    gtk_scrolled_window_set_policy(GTK_SCROLLED_WINDOW(sidebar),GTK_POLICY_NEVER,GTK_POLICY_AUTOMATIC);
+    gtk_widget_set_name(properties,"side");
+    gtk_container_add(GTK_CONTAINER(sidebar),properties);
+    gtk_widget_set_name(welcome,"welcome");
+    auto *start=column(12);
+    gtk_widget_set_halign(start,GTK_ALIGN_CENTER);
+    gtk_widget_set_valign(start,GTK_ALIGN_CENTER);
+    pack(welcome,start,true);
+    auto *picture=gtk_image_new_from_icon_name("image-x-generic-symbolic",GTK_ICON_SIZE_DIALOG);
+    gtk_image_set_pixel_size(GTK_IMAGE(picture),56);
+    gtk_widget_set_name(picture,"landscape");
+    pack(start,picture);
+    auto *heading=gtk_label_new("Open a picture");
+    gtk_widget_set_name(heading,"heading");
+    pack(start,heading);
+    pack(start,gtk_label_new("Drop pictures or a folder here, or press Ctrl+O"));
+    auto *openButton=gtk_button_new_with_label("Open image");
+    gtk_widget_set_halign(openButton,GTK_ALIGN_CENTER);
+    gtk_style_context_add_class(gtk_widget_get_style_context(openButton),GTK_STYLE_CLASS_SUGGESTED_ACTION);
+    connectAction(openButton,"clicked","open",this);
+    pack(start,openButton,false,8);
+    gtk_stack_add_named(GTK_STACK(stack),welcome,"welcome");
+    gtk_stack_add_named(GTK_STACK(stack),canvas,"picture");
+    gtk_widget_set_size_request(strip,-1,90);
+    pack(layout,strip);
+    gtk_widget_set_name(status,"info");
+    pack(layout,status);
+    gtk_label_set_ellipsize(GTK_LABEL(details),PANGO_ELLIPSIZE_MIDDLE);
+    gtk_label_set_xalign(GTK_LABEL(details),0);
+    pack(status,position); pack(status,details,true); pack(status,zoom);
+    gtk_widget_add_events(canvas,GDK_SCROLL_MASK|GDK_SMOOTH_SCROLL_MASK|GDK_BUTTON_PRESS_MASK|
+        GDK_BUTTON_RELEASE_MASK|GDK_POINTER_MOTION_MASK);
+    gtk_widget_add_events(strip,GDK_BUTTON_PRESS_MASK|GDK_SCROLL_MASK|GDK_SMOOTH_SCROLL_MASK);
+    g_signal_connect(canvas,"draw",G_CALLBACK(+[](GtkWidget *,cairo_t *cr,Viewer *v)->gboolean{
+        v->draw(cr); return TRUE;
+    }),this);
+    g_signal_connect(strip,"draw",G_CALLBACK(+[](GtkWidget *,cairo_t *cr,Viewer *v)->gboolean{
+        v->drawStrip(cr); return TRUE;
+    }),this);
+    g_signal_connect(canvas,"size-allocate",G_CALLBACK(+[](GtkWidget *,GtkAllocation *,Viewer *v){
+        v->updateZoom();
+    }),this);
+    g_signal_connect(strip,"size-allocate",G_CALLBACK(+[](GtkWidget *,GtkAllocation *,Viewer *v){
+        v->reveal();
+    }),this);
+    g_signal_connect(canvas,"event",G_CALLBACK(+[](GtkWidget *,GdkEvent *e,Viewer *v)->gboolean{
+        return v->pointer(e);
+    }),this);
+    g_signal_connect(strip,"event",G_CALLBACK(+[](GtkWidget *,GdkEvent *e,Viewer *v)->gboolean{
+        try { return v->stripEvent(e); }
+        catch (const std::exception &x) { v->message("Could not select picture",x.what()); return TRUE; }
+    }),this);
+    g_signal_connect(window,"key-press-event",G_CALLBACK(+[](GtkWidget *,GdkEventKey *e,Viewer *v)->gboolean{
+        return v->key(e);
+    }),this);
+    g_signal_connect(window,"delete-event",G_CALLBACK(+[](GtkWidget *,GdkEvent *,Viewer *v)->gboolean{
+        v->dispatch("close"); return TRUE;
+    }),this);
+    g_signal_connect(window,"destroy",G_CALLBACK(+[](GtkWidget *,Viewer *v){
+        v->closing=true; gtk_main_quit();
+    }),this);
+    gtk_drag_dest_set(stack,GTK_DEST_DEFAULT_ALL,nullptr,0,GDK_ACTION_COPY);
+    gtk_drag_dest_add_uri_targets(stack);
+    g_signal_connect(stack,"drag-data-received",G_CALLBACK(+[](GtkWidget *,GdkDragContext *,gint,gint,
+                                 GtkSelectionData *data,guint,guint,Viewer *v) {
+        if (v->busy) return;
+        auto **uris=gtk_selection_data_get_uris(data);
+        Paths files;
+        for (size_t i=0;uris && uris[i];++i) {
+            auto path=consume(g_filename_from_uri(uris[i],nullptr,nullptr));
+            if (!path.empty()) files.emplace_back(path);
+        }
+        g_strfreev(uris);
+        try { v->open(std::move(files)); }
+        catch (const std::exception &e) { v->message("Cannot open selection",e.what()); }
+    }),this);
+    gtk_widget_show_all(window);
+    recentLists();
+    update();
+    timer=g_timeout_add(40,+[](gpointer data)->gboolean{
+        auto &v=*static_cast<Viewer *>(data);
+        if (!v.closing && !v.busy) {
+            try { v.tick(); }
+            catch (const std::exception &e) { v.slideshow(false); v.message("Image Viewer",e.what()); }
+        }
+        return G_SOURCE_CONTINUE;
+    },this);
+}
+Viewer::~Viewer() {
+    if (timer) g_source_remove(timer);
+    if (printSettings) g_object_unref(printSettings);
+    g_object_unref(accels);
 }
 
-int main(int argc, char **argv) {
-    gtk_init(&argc, &argv);
-    style();
+int main(int argc,char **argv) {
+    bool full=false,show=false,options=true,hideGallery=false,chooseFolder=false;
+    Paths files;
+    for (int i=1;i<argc;++i) {
+        Text arg=argv[i];
+        if (options && arg=="--") { options=false; continue; }
+        if (options && (arg=="--version" || arg=="-V")) {
+            std::cout<<"Image Viewer "<<VIEWER_VERSION<<"\n"; return 0;
+        }
+        if (options && (arg=="--help" || arg=="-?")) {
+            std::cout<<"Usage: image-viewer [--fullscreen] [--slide-show] [--open-folder] [--disable-image-collection] [--] [FILE or FOLDER ...]\n";
+            return 0;
+        }
+        if (options && arg=="--open-folder") chooseFolder=true;
+        else if (options && (arg=="--fullscreen" || arg=="-f")) full=true;
+        else if (options && (arg=="--slide-show" || arg=="-s" || arg=="--slideshow")) show=true;
+        else if (options && (arg=="--disable-image-collection" || arg=="-c")) hideGallery=true;
+        else if (options && (arg=="--new-instance" || arg=="-n")) continue;
+        else if (options && arg.rfind("-",0)==0) { std::cerr<<"Unknown option "<<arg<<"\n"; return 2; }
+        else if (arg.rfind("file:",0)==0) files.emplace_back(consume(g_filename_from_uri(arg.c_str(),nullptr,nullptr)));
+        else files.emplace_back(arg);
+    }
+    gtk_init(nullptr,nullptr);
+    g_object_set(gtk_settings_get_default(),"gtk-application-prefer-dark-theme",TRUE,nullptr);
     Viewer v;
-    auto *win = GTK_WINDOW(v.window);
-    auto *header = GTK_HEADER_BAR(v.header);
-    gtk_window_set_title(win, "Image Viewer");
-    gtk_window_set_default_size(win, 864, 608);
-    gtk_window_set_icon_name(win, "image-x-generic");
-    gtk_header_bar_set_show_close_button(header, TRUE);
-    gtk_header_bar_set_title(header, "Image Viewer");
-    gtk_window_set_titlebar(win, v.header);
-    auto *open = gtk_button_new_with_mnemonic("_Open");
-    gtk_button_set_image(GTK_BUTTON(open), gtk_image_new_from_icon_name("document-open-symbolic", GTK_ICON_SIZE_BUTTON));
-    gtk_button_set_always_show_image(GTK_BUTTON(open), TRUE);
-    gtk_widget_set_tooltip_text(open, "Open image (Ctrl+O)");
-    gtk_header_bar_pack_start(header, open);
-    gtk_widget_set_tooltip_text(v.full, "Full screen (F11)");
-    gtk_header_bar_pack_end(header, v.full);
-    auto *accels = gtk_accel_group_new();
-    gtk_window_add_accel_group(win, accels);
-    gtk_widget_add_accelerator(open, "clicked", accels, GDK_KEY_o, GDK_CONTROL_MASK, GTK_ACCEL_VISIBLE);
-    g_object_unref(accels);
-    g_signal_connect(open, "clicked", G_CALLBACK(choose_file), &v);
-    g_signal_connect(v.full, "clicked", G_CALLBACK(+[](GtkButton *, Viewer *view) { view->toggle(); }), &v);
-    g_signal_connect(v.window, "destroy", G_CALLBACK(gtk_main_quit), nullptr);
-    g_signal_connect(v.window, "key-press-event", G_CALLBACK(keys), &v);
-
-    auto *layout = gtk_box_new(GTK_ORIENTATION_VERTICAL, 0);
-    gtk_container_add(GTK_CONTAINER(v.window), layout);
-    gtk_box_pack_start(GTK_BOX(layout), v.stack, TRUE, TRUE, 0);
-    gtk_widget_set_name(v.start, "start");
-    gtk_widget_set_valign(v.start, GTK_ALIGN_CENTER);
-    gtk_widget_set_halign(v.start, GTK_ALIGN_CENTER);
-    auto *graphic = gtk_image_new_from_icon_name("image-x-generic-symbolic", GTK_ICON_SIZE_DIALOG);
-    gtk_image_set_pixel_size(GTK_IMAGE(graphic), 56);
-    gtk_widget_set_name(graphic, "landscape");
-    gtk_box_pack_start(GTK_BOX(v.start), graphic, FALSE, FALSE, 4);
-    auto *heading = gtk_label_new("Drop a picture here");
-    gtk_widget_set_name(heading, "heading");
-    gtk_box_pack_start(GTK_BOX(v.start), heading, FALSE, FALSE, 0);
-    gtk_box_pack_start(GTK_BOX(v.start), gtk_label_new("or press Ctrl+O to browse"), FALSE, FALSE, 0);
-    auto *browse = gtk_button_new_with_label("Open image");
-    gtk_widget_set_halign(browse, GTK_ALIGN_CENTER);
-    gtk_widget_set_size_request(browse, 132, 36);
-    gtk_style_context_add_class(gtk_widget_get_style_context(browse), GTK_STYLE_CLASS_SUGGESTED_ACTION);
-    g_signal_connect(browse, "clicked", G_CALLBACK(choose_file), &v);
-    gtk_box_pack_start(GTK_BOX(v.start), browse, FALSE, FALSE, 12);
-    gtk_stack_add_named(GTK_STACK(v.stack), v.start, "welcome");
-    gtk_stack_add_named(GTK_STACK(v.stack), v.canvas, "image");
-    gtk_widget_add_events(v.canvas, GDK_SCROLL_MASK | GDK_SMOOTH_SCROLL_MASK |
-        GDK_BUTTON_PRESS_MASK | GDK_BUTTON_RELEASE_MASK | GDK_BUTTON1_MOTION_MASK);
-    g_signal_connect(v.canvas, "draw", G_CALLBACK(draw), &v);
-    g_signal_connect(v.canvas, "size-allocate", G_CALLBACK(update_zoom), &v);
-    g_signal_connect(v.canvas, "event", G_CALLBACK(mouse), &v);
-    gtk_drag_dest_set(v.stack, GTK_DEST_DEFAULT_ALL, nullptr, 0, GDK_ACTION_COPY);
-    gtk_drag_dest_add_uri_targets(v.stack);
-    g_signal_connect(v.stack, "drag-data-received", G_CALLBACK(drop), &v);
-
-    gtk_widget_set_name(v.bar, "bar");
-    gtk_box_pack_end(GTK_BOX(layout), v.bar, FALSE, FALSE, 0);
-    gtk_label_set_ellipsize(GTK_LABEL(v.details), PANGO_ELLIPSIZE_END);
-    gtk_label_set_xalign(GTK_LABEL(v.details), 0);
-    gtk_box_pack_start(GTK_BOX(v.bar), v.details, TRUE, TRUE, 0);
-    auto *minus = gtk_button_new_from_icon_name("zoom-out-symbolic", GTK_ICON_SIZE_BUTTON);
-    auto *plus = gtk_button_new_from_icon_name("zoom-in-symbolic", GTK_ICON_SIZE_BUTTON);
-    auto *fit = gtk_button_new_with_label("Fit");
-    gtk_widget_set_tooltip_text(minus, "Zoom out (−)");
-    gtk_widget_set_tooltip_text(plus, "Zoom in (+)");
-    gtk_widget_set_tooltip_text(fit, "Fit to window (0)");
-    gtk_widget_set_size_request(v.zoom, 66, -1);
-    for (auto *item : {minus, v.zoom, plus, fit})
-        gtk_box_pack_start(GTK_BOX(v.bar), item, FALSE, FALSE, 0);
-    g_signal_connect(minus, "clicked", G_CALLBACK(+[](GtkButton *, Viewer *w) { zoom_by(w, 0.8); }), &v);
-    g_signal_connect(plus, "clicked", G_CALLBACK(+[](GtkButton *, Viewer *w) { zoom_by(w, 1.25); }), &v);
-    g_signal_connect(fit, "clicked", G_CALLBACK(+[](GtkButton *, Viewer *w) { zoom_by(w, 0); }), &v);
-    gtk_widget_show_all(v.header);
-    gtk_widget_show_all(v.window);
-    gtk_widget_hide(v.bar);
-    gtk_stack_set_visible_child(GTK_STACK(v.stack), v.start);
-    if (argc > 1) v.open(argv[1]);
+    v.build();
+    v.transientGallery=hideGallery;
+    try { if (!files.empty()) v.open(std::move(files)); }
+    catch (const std::exception &e) { v.message("Could not open image",e.what()); }
+    if (chooseFolder && v.doc.empty()) v.dispatch("folder");
+    if (full) v.full(true);
+    if (show && !v.doc.empty()) v.slideshow(true);
     gtk_main();
+    return 0;
 }
