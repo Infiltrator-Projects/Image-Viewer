@@ -101,12 +101,8 @@ void Viewer::syncMenus() {
             }
             definitions.push_back(std::move(menu));
         };
-        int32_t count=0;
-        const auto *standard=GetDefaultMenus(&count);
-        for(int i=0;i<count;++i) {
-            Text title=standard[i].title;
-            group(title,groups.at(title));
-        }
+        for(const auto &[name,items]:groups) if(name!="Context") group(name,items);
+        const int count=int(definitions.size());
         group("Context",groups.at("Context"));
         auto files=[&](const Text &name,const Strings &paths) {
             MenuGroup menu{name,{}};
@@ -215,7 +211,7 @@ void Viewer::select(size_t i,unsigned state) {
     update();
 }
 void Viewer::draw() {
-    auto c=BeginRefresh(window);c.fill(c.clip,panel);
+    auto frame=BeginRefresh(window); auto &c=*frame;c.fill(c.clip,panel);
     syncMenus();
     toolbar.clear();
     int y=menus.barHeight();
@@ -228,7 +224,7 @@ void Viewer::draw() {
             bool symbol=std::find(standard.begin(),standard.end(),id)!=standard.end();
             tools.push_back({id,pretty(action(id)),symbol,allowed(id),active(id)});
         }
-        toolbar.draw(c,y,tools,hover,alignRight);
+        GT_RefreshWindow(ToolbarView{toolbar,c,y,tools,hover,alignRight});
         y+=42;
     }
     int bottom=c.h;
@@ -252,7 +248,9 @@ void Viewer::draw() {
             int top=side.y+10-sideOffset;
             for(auto &field:properties()) {
                 PrintIText(c,{side.x+14,top,side.w-28,20},field.first,accent,12);top+=21;
-                for(auto &value:wrap(field.second,side.w-28,13)) {
+                Strings lines;
+                IntuiTextLength(field.second,13,side.w-28,&lines);
+                for(auto &value:lines) {
                     PrintIText(c,{side.x+14,top,side.w-28,19},value,ink,13);top+=19;
                 }
                 top+=10;
@@ -425,7 +423,7 @@ void Viewer::run() {
             }
             if(!menus.open()) tick();
             if(paint) draw();
-            handle(displayServer.pollEvent(25));
+            handle(GT_GetIMsg(displayServer,25));
         } catch(const std::exception &ex) {
             playFrames=false;slides=false;dragging=false;dismissMenus();message("Image Viewer",ex.what());
         }

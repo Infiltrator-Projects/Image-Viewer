@@ -25,7 +25,7 @@ struct Guard {
 
 bool Viewer::leave() {
     if(!doc.dirty()) return true;
-    int response=ask(window,"Unsaved changes","Save changes to “"+display(doc.path.filename())+"”?",
+    int response=desktop::EasyRequestArgs(window,"Unsaved changes","Save changes to “"+display(doc.path.filename())+"”?",
                      {"_Discard","_Cancel","_Save"},2);
     paint=true;
     return response==0 || (response==2 && save(false));

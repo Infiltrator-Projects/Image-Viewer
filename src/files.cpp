@@ -69,7 +69,7 @@ void Viewer::batch() {
     for(auto &e:ext) formats.push_back("Convert to ."+e);
     int type=CreateGadgetA(dialog,{Field::select,"File format","",false,0,formats});
     CreateGadgetA(dialog,{Field::note,"","Converted copies contain only the displayed pixels."});
-    dialog.highlight(prefix,true);
+    GT_SetGadgetAttrsA(dialog,prefix,{{GadgetAttr::Focused,1}});
     if(dialog.run()!=1) return;
     Text pre=dialog.fields[prefix].value;
     int n=number(dialog.fields[start].value,-1);

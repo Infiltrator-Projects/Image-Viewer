@@ -16,9 +16,6 @@ int LayoutMenusA(IfMenuLayoutV1 *out, uint32_t capacity, const IfMenuGroupV1 *gr
                   int32_t count, int32_t titles, int32_t width, int32_t height,
                   IfMenuMeasureV1 measure, void *ctx);
 
-const IfMenuItemV1 *GetMenuCommand(const char *);
-const IfMenuGroupV1 *GetDefaultMenus(int32_t *);
-
 #ifdef __cplusplus
 }
 #endif

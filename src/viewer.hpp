@@ -3,6 +3,7 @@
 #include "dialog.hpp"
 #include <infiltratr/gadtools/menus.hpp>
 #include <atomic>
+Colour parseColour(const Text &,Colour fallback);
 struct Settings {
     bool toolbar=true, status=true, gallery=false, sidebar=false, hidden=false, smooth=true;
     bool loop=true, shuffle=false, expand=true, wheel=true, remember=true;
@@ -27,7 +28,8 @@ Path configRoot();
 void atomicText(const Path &path,const Text &value);
 void viewerLogo(Canvas &,int,int,int);
 struct Viewer {
-    desktop::Display displayServer{{"image-viewer","ImageViewer",viewerLogo}};
+    desktop::Screen screen{desktop::OpenScreen({"image-viewer","ImageViewer",viewerLogo}),desktop::CloseScreen};
+    desktop::Display &displayServer=*screen;
     Window window{displayServer,"Image Viewer",912,640};
     Box canvas,strip,side;
     MenuStrip menus;
@@ -66,9 +68,9 @@ struct Viewer {
     ~Viewer() {cancelFolder();}
     void run();
     void update();
-    void message(const Text &title,const Text &body) {ask(window,title,body);paint=true;}
+    void message(const Text &title,const Text &body) {desktop::EasyRequestArgs(window,title,body);paint=true;}
     bool confirm(const Text &title,const Text &body,const char *accept) {
-        paint=true; return ask(window,title,body,{"_Cancel",accept})==1;
+        paint=true; return desktop::EasyRequestArgs(window,title,body,{"_Cancel",accept})==1;
     }
     bool leave();
     void request(bool directory);

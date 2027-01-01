@@ -1,5 +1,16 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "viewer.hpp"
+#include <cstdio>
+
+Colour parseColour(const Text &s,Colour fallback) {
+    unsigned r,g,b;
+    if(s.size()==7 && s[0]=='#' && s.find_first_not_of("0123456789abcdefABCDEF",1)==Text::npos)
+        return std::stoul(s.substr(1),nullptr,16);
+    if(std::sscanf(s.c_str(),"rgb(%3u,%3u,%3u)",&r,&g,&b)==3 && r<256 && g<256 && b<256)
+        return r<<16|g<<8|b;
+    return fallback;
+}
+
 #include <ctime>
 #include <iomanip>
 #include <fcntl.h>
@@ -117,7 +128,8 @@ Fields Viewer::properties() const {
 void Viewer::info() {
     Dialog d(window,"Image Properties",496,550);
     for(auto &[label,value]:properties()) {
-        auto lines=wrap(value,450);
+        Strings lines;
+        IntuiTextLength(value,14,450,&lines);
         for(size_t i=0;i<lines.size();++i) CreateGadgetA(d,{Field::note,i?"":label,lines[i]});
     }
     d.run();

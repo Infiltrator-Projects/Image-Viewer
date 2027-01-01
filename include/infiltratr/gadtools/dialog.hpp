@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
-#include <infiltratr/intuition/window.hpp>
+#include <infiltratr/gadtools/menus.hpp>
+#include <variant>
 using desktop::Window;
 using desktop::Event;
 struct TextEntry {
@@ -26,15 +27,34 @@ struct Field {
 };
 struct Dialog;
 struct GadgetAttr {
-    enum Name { Checked, Selected } name;
+    enum Name { Checked, Selected, Focused } name;
     int value;
 };
+struct EntryView {
+    const TextEntry &field;
+    Canvas &canvas;
+    Box box;
+    bool focus;
+    Text hint{};
+};
+struct ToolbarView {
+    ToolBar &toolbar;
+    Canvas &canvas;
+    int y;
+    const std::vector<ToolButton> &items;
+    const Text &hover;
+    int alignRight;
+};
+struct EntryInput {TextEntry &field; Window &window;};
+using GadgetView=std::variant<Dialog *,EntryView,ToolbarView>;
+using GadgetInput=std::variant<Dialog *,EntryInput>;
 extern "C" {
 void CreateContext(Dialog &,Strings commands);
 int CreateGadgetA(Dialog &,Field field);
 void GT_SetGadgetAttrsA(Dialog &,int index,std::initializer_list<GadgetAttr> attrs);
-void GT_RefreshWindow(Dialog &);
-int GT_FilterIMsg(Dialog &,const Event &);
+void GT_RefreshWindow(GadgetView);
+int GT_FilterIMsg(GadgetInput,const Event &);
+Event GT_GetIMsg(desktop::Display &,int timeout);
 }
 struct Dialog {
     Window win;
@@ -59,7 +79,29 @@ struct Dialog {
     int filter(const Event &);
     void highlight(int index,bool all=false);
     int run();
+    static int present(Window &,const Text &,const Strings &,Strings,int,int,int);
     bool edit(const Event &e);
     int hit(int x,int y) const;
 };
-extern "C" int ask(Window &parent,const Text &title,const Text &message,Strings commands={"_Close"},int def=0);
+
+inline int Dialog::run() {
+    moved=false;last=-1;lastTime=0;
+    for(;;) {
+        if(tick) tick();
+        if(dirty) GT_RefreshWindow(this);
+        auto e=GT_GetIMsg(win.display,tick?35:250);
+        int result=GT_FilterIMsg(this,e);
+        if(result!=pending) return result;
+    }
+}
+
+inline int Dialog::present(Window &parent,const Text &title,const Strings &lines,Strings commands,int def,int width,int height) {
+    Dialog d(parent,title,width,height,std::move(commands));
+    for(auto &line:lines) CreateGadgetA(d,{Field::note,"",line});
+    d.def=def;
+    return d.run();
+}
+namespace desktop {
+extern "C" int EasyRequestArgs(Window &,const Text &,const Text &,Strings commands={"_Close"},
+                               int def=0,RequestPresenter presenter=Dialog::present);
+}

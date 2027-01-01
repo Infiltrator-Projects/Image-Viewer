@@ -23,17 +23,31 @@ struct MenuStrip {
     ~MenuStrip()=default;
     MenuStrip(const MenuStrip &)=delete;
     MenuStrip &operator=(const MenuStrip &)=delete;
-    bool open() const;
-    int barHeight() const;
-    void dismiss();
-    bool popup(const Text &name,int x,int y);
-    void update(const std::function<bool(const Text &)> &enabled,
-                const std::function<bool(const Text &)> &checked);
-    unsigned handle(const desktop::Event &,Text &command);
-    void paint(Canvas &) const;
 private:
+    struct Model {
+        virtual ~Model()=default;
+        virtual bool open() const=0;
+        virtual int barHeight() const=0;
+        virtual void dismiss()=0;
+        virtual bool popup(const Text &,int,int)=0;
+        virtual void update(const std::function<bool(const Text &)> &,const std::function<bool(const Text &)> &)=0;
+        virtual unsigned handle(const desktop::Event &,Text &)=0;
+        virtual void paint(Canvas &) const=0;
+    };
     struct Data;
-    std::shared_ptr<Data> data;
+    std::shared_ptr<Model> data;
+public:
+    bool open() const {return data && data->open();}
+    int barHeight() const {return data?data->barHeight():0;}
+    void dismiss() {if(data) data->dismiss();}
+    bool popup(const Text &name,int x,int y) {return data && data->popup(name,x,y);}
+    void update(const std::function<bool(const Text &)> &enabled,
+                const std::function<bool(const Text &)> &checked) {if(data) data->update(enabled,checked);}
+    unsigned handle(const desktop::Event &e,Text &command) {
+        if(data) return data->handle(e,command);
+        command.clear();return IF_MENU_PASS;
+    }
+    void paint(Canvas &c) const {if(data) data->paint(c);}
     friend bool CreateMenusA(MenuStrip &,std::vector<MenuGroup>,int,int,int,int);
 };
 
@@ -43,7 +57,10 @@ struct ToolButton {
 };
 struct ToolBar {
     void draw(Canvas &,int y,const std::vector<ToolButton> &,const Text &hover,int alignRight=-1);
-    Text hit(int x,int y) const;
+    Text hit(int x,int y) const {
+        for(const auto &button:buttons) if(button.first.contains(x,y)) return button.second;
+        return {};
+    }
     void clear() {buttons.clear();}
 private:
     std::vector<std::pair<Box,Text>> buttons;
