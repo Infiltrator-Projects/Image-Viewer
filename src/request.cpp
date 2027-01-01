@@ -25,7 +25,7 @@ Path requestFile(Window &parent,unsigned mode,const Text &title,const Path &dire
     static std::shared_ptr<void> lib(dlopen(INFILTRATR_FILE_REQUESTER_PATH,RTLD_NOW|RTLD_LOCAL),dlclose);
     if(!lib) throw std::runtime_error("FileRequester could not be loaded.");
     auto choose=reinterpret_cast<IfrDialogFnV1>(dlsym(lib.get(),INFILTRATR_FILE_DIALOG_SYMBOL));
-    if(!choose) throw std::runtime_error("FileRequester 0.1.3 or later is required.");
+    if(!choose) throw std::runtime_error("FileRequester 0.1.4 or later is required.");
     ImageProviders providers;
     bool images=mode==IFR_OPEN;
     IfrDialogV1 q{sizeof(q),combined?uint32_t(IFR_OPEN_OR_FOLDER):mode,parent.id,title.c_str(),

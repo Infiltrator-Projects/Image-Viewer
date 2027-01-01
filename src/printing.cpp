@@ -93,13 +93,13 @@ Text word(unsigned n) {return Text{char(n>>8),char(n)};}
 void attribute(Text &s,unsigned tag,const Text &key,const Text &value) {
     s+=char(tag);s+=word(key.size());s+=key;s+=word(value.size());s+=value;
 }
-Text request(unsigned operation) {
+Text printRequest(unsigned operation) {
     Text q=word(0x0101)+word(operation)+word(0)+word(1)+char(1);
     attribute(q,0x47,"attributes-charset","utf-8");attribute(q,0x48,"attributes-natural-language","en");
     return q;
 }
 Strings printers() {
-    auto q=request(0x4002);
+    auto q=printRequest(0x4002);
     attribute(q,0x44,"requested-attributes","printer-name");
     Text result=Spool().submit("/",q+char(3),"");
     Strings names;
@@ -147,7 +147,7 @@ void Viewer::print() {
         atomicText(target,pdf);return;
     }
     auto path="/printers/"+encodePath(destinations.at(destination));
-    auto q=request(2);
+    auto q=printRequest(2);
     attribute(q,0x45,"printer-uri","ipp://localhost:631"+path);
     attribute(q,0x42,"requesting-user-name",env("USER","user"));
     attribute(q,0x42,"job-name",doc.path.filename().string());

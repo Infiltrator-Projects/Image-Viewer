@@ -74,10 +74,10 @@ if ! has_requester; then
         echo 'An unmanaged FileRequester is installed. Leaving it unchanged.' >&2
         exit 1
     fi
-    run="$work/file-requester-0.1.3-native-installer.run"
-    sha=a7637bd058ec4bcdd756e5d391d681ba4ded744c80e9c6c5114bd45019926e4c
+    run="$work/file-requester-0.1.4-native-installer.run"
+    sha=36a3478b369c1c13893ad459e7a2f055a21d526c7f57723be30c46c13455735e
     curl --proto '=https' --proto-redir '=https' --retry 3 --max-time 90 -fsSL \
-        "https://github.com/Infiltrator-Projects/FileRequester/releases/download/v0.1.3/${run##*/}" -o "$run"
+        "https://github.com/Infiltrator-Projects/FileRequester/releases/download/v0.1.4/${run##*/}" -o "$run"
     printf '%s  %s\n' "$sha" "$run" | sha256sum --check
     bash "$run" --profile "$profile" --jobs "$jobs"
     has_requester || { echo 'FileRequester did not install the shared chooser.' >&2; exit 1; }

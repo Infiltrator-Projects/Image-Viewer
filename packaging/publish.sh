@@ -31,7 +31,7 @@ if gh release view "$tag" --json isDraft > /dev/null 2>&1; then
 else
     gh release create "$tag" "dist/$run" "dist/$deb" --target "$GITHUB_SHA" --draft \
         --title "Image Viewer $version" \
-        --notes 'Restores File, Edit, View, Go and Help, the picture context menu, gallery, preferences, Save As and printing. Uses the shared graphical chooser provided by FileRequester 0.1.3. The window needs a local X11 or XWayland display and installed image providers.'
+        --notes 'Restores File, Edit, View, Go and Help, the picture context menu, gallery, preferences, Save As and printing. Uses the shared graphical chooser provided by FileRequester 0.1.4. The window needs a local X11 or XWayland display and installed image providers.'
 fi
 verify draft
 gh release edit "$tag" --draft=false --latest
