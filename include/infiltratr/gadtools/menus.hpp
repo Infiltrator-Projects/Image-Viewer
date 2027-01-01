@@ -25,6 +25,7 @@ struct MenuStrip {
     MenuStrip &operator=(const MenuStrip &)=delete;
 private:
     struct Model {
+        std::vector<MenuGroup> definitions;
         virtual ~Model()=default;
         virtual bool open() const=0;
         virtual int barHeight() const=0;
@@ -37,6 +38,13 @@ private:
     struct Data;
     std::shared_ptr<Model> data;
 public:
+    // The resolved entry is valid until the strip is rebuilt or destroyed.
+    const MenuEntry *command(const Text &id) const {
+        if(data) for(const auto &group:data->definitions)
+            for(const auto &entry:group.entries)
+                if(entry.id==id) return &entry;
+        return nullptr;
+    }
     bool open() const {return data && data->open();}
     int barHeight() const {return data?data->barHeight():0;}
     void dismiss() {if(data) data->dismiss();}

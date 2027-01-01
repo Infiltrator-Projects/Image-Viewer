@@ -93,7 +93,7 @@ void Settings::load() {
         if(key=="Buttons") {
             Strings next;
             for(auto &id:parseList(v)) for(auto a=actions;a->id;++a)
-                if(id==a->id && *a->icon && std::find(next.begin(),next.end(),id)==next.end()) next.push_back(id);
+                if(id==a->id && a->tool && std::find(next.begin(),next.end(),id)==next.end()) next.push_back(id);
             if(!next.empty()) tools=std::move(next);
         }
     }
@@ -174,9 +174,9 @@ void Viewer::editTools() {
     d.status="Tick to show a tool. Drag or use the arrows to move it.";
     auto fill=[&](const Strings &tools){
         CreateContext(d,d.commands);
-        for(auto &id:tools) CreateGadgetA(d,{Field::order,pretty(action(id)),id,true});
-        for(auto a=actions;a->id;++a) if(*a->icon && std::find(tools.begin(),tools.end(),a->id)==tools.end())
-            CreateGadgetA(d,{Field::order,pretty(*a),a->id,false});
+        for(auto &id:tools) CreateGadgetA(d,{Field::order,menuEntry(id).label,id,true});
+        for(auto a=actions;a->id;++a) if(a->tool && std::find(tools.begin(),tools.end(),a->id)==tools.end())
+            CreateGadgetA(d,{Field::order,menuEntry(a->id).label,a->id,false});
     };
     fill(prefs.tools);
     for(;;) {
@@ -190,13 +190,16 @@ void Viewer::editTools() {
     }
 }
 void Viewer::help() {
-    Dialog d(window,"Keyboard Shortcuts",458,562);
-    for(auto a=actions;a->id;++a) if(*a->keys) CreateGadgetA(d,{Field::note,pretty(*a),hotkey(*a)});
+    Dialog d(window,menuEntry("help").label,458,562);
+    for(auto a=actions;a->id;++a) {
+        const auto &entry=menuEntry(a->id);
+        if(!entry.shortcut.empty()) CreateGadgetA(d,{Field::note,entry.label,entry.shortcut});
+    }
     CreateGadgetA(d,{Field::note,"Leave full screen","Escape"});
     d.run();
 }
 void Viewer::about() {
-    Dialog d(window,"About Image Viewer",366,270);
+    Dialog d(window,menuEntry("about").label,366,270);
     CreateGadgetA(d,{Field::logo,""});CreateGadgetA(d,{Field::heading,"Image Viewer"});
     CreateGadgetA(d,{Field::note,"","Version " VIEWER_VERSION});
     d.run();

@@ -1,57 +1,59 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "viewer.hpp"
+// A bare command inherits its caption, mnemonic and shortcut from GadTools.
+// Image-specific captions can still use the standard shortcut.
 const Action actions[]={
-    {"open","_Open…","<Primary>o",""},
-    {"with","Open _With…","","tool"},
-    {"save","_Save","<Primary>s","tool"},
-    {"saveas","Save _As…","<Primary><Shift>s","tool"},
-    {"print","_Print…","<Primary>p","tool"},
-    {"wallpaper","Set as Desktop _Background","<Primary>F8","tool"},
-    {"location","Open Containing _Folder","<Primary>l","tool"},
-    {"properties","Propert_ies","<Alt>Return","tool"},
-    {"bookmark","_Favourite","<Primary>d","tool"},
-    {"close","_Close","<Primary>w","tool"},
-    {"undo","_Undo","<Primary>z","tool"},
-    {"redo","_Redo","<Primary><Shift>z","tool"},
-    {"copy","_Copy Image","<Primary>c","tool"},
-    {"all","Select _All","<Primary>a","tool"},
-    {"horizontal","Flip _Horizontally","","tool"},
-    {"vertical","Flip _Vertically","","tool"},
-    {"left","Rotate _Left","<Primary><Shift>r","tool"},
-    {"right","Rotate _Right","<Primary>r","tool"},
-    {"trash","Move to _Trash","Delete","tool"},
-    {"delete","Delete _Permanently…","<Shift>Delete","tool"},
-    {"customise","Edit _Toolbar…","","tool"},
-    {"preferences","_Preferences…","<Primary>comma","tool"},
-    {"toolbar","_Toolbar","",""},
-    {"status","_Status Bar","",""},
-    {"gallery","Image _Gallery","F9","tool"},
-    {"sidebar","Side _Pane","<Primary>F9","tool"},
-    {"fullscreen","_Full Screen","F11","tool"},
-    {"slides","Slide_show","F5","tool"},
-    {"pause","_Pause Slideshow","p","tool"},
-    {"in","Zoom _In","plus","tool"},
-    {"out","Zoom _Out","minus","tool"},
-    {"normal","_Actual Size","<Primary>0","tool"},
-    {"fit","_Best Fit","f","tool"},
-    {"width","Fit to _Width","w","tool"},
-    {"height","Fit to _Height","h","tool"},
-    {"reload","_Reload","r","tool"},
-    {"previous","_Previous Image","Left","tool"},
-    {"next","_Next Image","Right","tool"},
-    {"prevpage","Previous _Page","<Primary>Page_Up","tool"},
-    {"nextpage","Next P_age","<Primary>Page_Down","tool"},
-    {"playframes","Play _Frames","<Primary>space","tool"},
-    {"first","_First Image","<Alt>Home","tool"},
-    {"last","_Last Image","<Alt>End","tool"},
-    {"random","_Random Image","<Primary>m","tool"},
-    {"help","_Keyboard Shortcuts","F1","tool"},
-    {"about","_About Image Viewer","","tool"},
-    {nullptr,nullptr,nullptr,nullptr}
+    {"open","","",false},
+    {"with","Open _With…"},
+    {"save"},
+    {"saveas"},
+    {"print"},
+    {"wallpaper","Set as Desktop _Background","Ctrl+F8"},
+    {"location","Open Containing _Folder","Ctrl+L"},
+    {"properties","Propert_ies","Alt+Return"},
+    {"bookmark","_Favourite","Ctrl+D"},
+    {"close"},
+    {"undo"},
+    {"redo"},
+    {"copy","_Copy Image"},
+    {"all"},
+    {"horizontal","Flip _Horizontally"},
+    {"vertical","Flip _Vertically"},
+    {"left","Rotate _Left","Ctrl+Shift+R"},
+    {"right","Rotate _Right","Ctrl+R"},
+    {"trash","Move to _Trash","Delete"},
+    {"delete","Delete _Permanently…","Shift+Delete"},
+    {"customise","Edit _Toolbar…"},
+    {"preferences"},
+    {"toolbar","","",false},
+    {"status","","",false},
+    {"gallery","Image _Gallery","F9"},
+    {"sidebar","Side _Pane","Ctrl+F9"},
+    {"fullscreen"},
+    {"slides","Slide_show","F5"},
+    {"pause","_Pause Slideshow","P"},
+    {"in"},
+    {"out"},
+    {"normal"},
+    {"fit"},
+    {"width","Fit to _Width","W"},
+    {"height","Fit to _Height","H"},
+    {"reload","_Reload","R"},
+    {"previous","_Previous Image"},
+    {"next","_Next Image"},
+    {"prevpage","Previous _Page","Ctrl+Page Up"},
+    {"nextpage","Next P_age","Ctrl+Page Down"},
+    {"playframes","Play _Frames","Ctrl+Space"},
+    {"first","_First Image"},
+    {"last","_Last Image"},
+    {"random","_Random Image","Ctrl+M"},
+    {"help"},
+    {"about","_About Image Viewer"},
+    {nullptr}
 };
-const Action &action(const Text &id) {
-    for (auto a=actions;a->id;++a) if (id==a->id) return *a;
-    throw std::logic_error("Unknown command");
+const MenuEntry &Viewer::menuEntry(const Text &id) const {
+    if(const auto *entry=menus.command(id)) return *entry;
+    throw std::logic_error("Missing menu command: "+id);
 }
 
 namespace {
@@ -65,15 +67,6 @@ const std::map<Text,Strings> groups={
                 "left","right","fit","normal","fullscreen","-","trash"}}
 };
 constexpr int tile=108;
-}
-Text pretty(const Action &a) {return withoutKey(a.title);}
-Text hotkey(const Action &a) {
-    Text s=a.keys;
-    auto change=[&](Text before,Text after){auto i=s.find(before);if(i!=Text::npos)s.replace(i,before.size(),after);};
-    change("<Primary>","Ctrl+");change("<Alt>","Alt+");change("<Shift>","Shift+");
-    change("comma",",");change("plus","+");change("minus","−");change("space","Space");change("_"," ");
-    if(s.size() && (s.size()==1 || s[s.size()-2]=='+')) s.back()=std::toupper(uint8_t(s.back()));
-    return s;
 }
 void viewerLogo(Canvas &canvas,int x,int y,int size) {
     canvas.round({x,y,size,size},size/5,0x105976);
@@ -95,8 +88,10 @@ void Viewer::syncMenus() {
                 else if(id=="recent") menu.entries.emplace_back(id,"Open _Recent","","recent");
                 else if(id=="saved") menu.entries.emplace_back(id,"Fa_vourites","","saved");
                 else {
-                    const auto &a=action(id);
-                    menu.entries.emplace_back(id,a.title,hotkey(a));
+                    auto a=actions;
+                    while(a->id && id!=a->id) ++a;
+                    if(!a->id) throw std::logic_error("Unknown menu command: "+id);
+                    menu.entries.emplace_back(id,a->title,a->keys);
                 }
             }
             definitions.push_back(std::move(menu));
@@ -222,7 +217,7 @@ void Viewer::draw() {
         for(auto &id:prefs.tools) {
             if(id=="gallery" && prefs.tools.size()-tools.size()<=3) alignRight=int(tools.size());
             bool symbol=std::find(standard.begin(),standard.end(),id)!=standard.end();
-            tools.push_back({id,pretty(action(id)),symbol,allowed(id),active(id)});
+            tools.push_back({id,menuEntry(id).label,symbol,allowed(id),active(id)});
         }
         GT_RefreshWindow(ToolbarView{toolbar,c,y,tools,hover,alignRight});
         y+=42;
@@ -297,6 +292,7 @@ void Viewer::key(const Event &e) {
     bool ctrl=e.has(k::ctrl),alt=e.has(k::alt),shift=e.has(k::shift);
     if(alt && !ctrl && n==k::enter) {dismissMenus();dispatch("properties");return;}
     if(ctrl && menus.open()) dismissMenus();
+    // GadTools and Intuition handle the shared shortcuts first.
     if(menuEvent(e)) return;
     if(n==k::menu || (n==k::f9+1 && shift)) {popup("Context",int(lastX),int(lastY));return;}
     if(alt) {
@@ -307,21 +303,14 @@ void Viewer::key(const Event &e) {
         if(n==k::down) dy-=60;
         paint=true;return;
     }
-    if(n=='+' || n=='=' || n=='-') {dispatch(n=='-'?"out":"in");return;}
     if(ctrl) {
-        if(c=='o') dispatch(shift?"folder":"open");
-        else if(c=='s') dispatch(shift?"saveas":"save");
-        else if(c=='w' || c=='q') dispatch("close");
+        if(c=='o' && shift) dispatch("folder");
+        else if(c=='q') dispatch("close");
         else if(c=='r') dispatch(shift?"left":"right");
-        else if(c=='z' || c=='y') dispatch(shift || c=='y'?"redo":"undo");
-        else if(c=='p') dispatch("print");
-        else if(c=='c') dispatch("copy");
-        else if(c=='a') dispatch("all");
+        else if(c=='y') dispatch("redo");
         else if(c=='m') dispatch("random");
         else if(c=='l') dispatch("location");
         else if(c=='d') dispatch("bookmark");
-        else if(c==',') dispatch("preferences");
-        else if(c=='0') dispatch("normal");
         else if(c==' ') dispatch("playframes");
         else if(n==k::f8) dispatch("wallpaper");
         else if(n==k::f9) dispatch("sidebar");
@@ -332,20 +321,17 @@ void Viewer::key(const Event &e) {
         if(fullscreen) full(false);
         else if(!marked.empty()) {marked.clear();update();}
         else fit(Zoom::fit);
-    } else if(n==k::home || n==k::end) dispatch(n==k::home?"first":"last");
-    else if(n==k::prior || n==k::left || n==k::back) dispatch("previous");
-    else if(n==k::next || n==k::right) dispatch("next");
+    } else if(n==k::prior || n==k::back) dispatch("previous");
+    else if(n==k::next) dispatch("next");
     else if(c==' ') dispatch(slides?"pause":shift?"previous":"next");
     else if(c=='p') dispatch("pause");
-    else if(c=='f' || c=='0') dispatch("fit");
+    else if(c=='0') dispatch("fit");
     else if(c=='1') dispatch(mode==Zoom::actual?"fit":"normal");
     else if(c=='r') dispatch("reload");
     else if(c=='w') dispatch("width");
     else if(c=='h') dispatch("height");
     else if(n==k::f5) dispatch("slides");
-    else if(n==k::f1) dispatch("help");
     else if(n==k::f9) dispatch("gallery");
-    else if(n==k::f11) dispatch("fullscreen");
     else if(n==k::del) dispatch(shift?"delete":"trash");
 }
 void Viewer::handle(const Event &e) {
@@ -416,8 +402,9 @@ void Viewer::run() {
             if(hintTime && nowUs()>=hintTime) {
                 hintTime=0;
                 if(!hover.empty() && hover!="overflow" && !menus.open()) {
-                    const auto &a=action(hover);tip=pretty(a);
-                    if(*a.keys) tip+="  ("+hotkey(a)+")";
+                    const auto &entry=menuEntry(hover);
+                    tip=entry.label;
+                    if(!entry.shortcut.empty()) tip+="  ("+entry.shortcut+")";
                     paint=true;
                 }
             }

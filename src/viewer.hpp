@@ -15,15 +15,16 @@ struct Settings {
     void load();
     void store() const;
 };
-struct Action { const char *id,*title,*keys,*icon; };
+struct Action {
+    const char *id;
+    const char *title="";
+    const char *keys="";
+    bool tool=true;
+};
 extern const Action actions[];
-const Action &action(const Text &id);
-
 
 using Thumb=std::shared_ptr<Image>;
 struct ThumbResult { Path file; Thumb thumb; uint64_t epoch; };
-Text pretty(const Action &a);
-Text hotkey(const Action &a);
 Path configRoot();
 void atomicText(const Path &path,const Text &value);
 void viewerLogo(Canvas &,int,int,int);
@@ -87,6 +88,7 @@ struct Viewer {
     void key(const Event &e);
     void draw();
     void syncMenus();
+    const MenuEntry &menuEntry(const Text &id) const;
     bool menuEvent(const Event &);
     void popup(const Text &,int,int);
     void dismissMenus();
